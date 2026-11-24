@@ -72,7 +72,7 @@ jobs:
         run: npm run journal:check --if-present
 
       - name: Cloudflare Worker tests
-        run: node --test integrations/cloudflare-error-page/worker.test.mjs
+        run: node --test workers/cloudflare-error-page/worker.test.mjs
 
       - name: Build
         run: npm run build
