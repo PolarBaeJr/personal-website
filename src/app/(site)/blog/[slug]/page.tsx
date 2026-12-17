@@ -26,7 +26,11 @@ export async function generateMetadata({
   await io();
   const post = await getPost(slug);
   if (!post) return {};
-  return { title: post.title, description: post.summary };
+  return {
+    title: post.title,
+    description: post.summary,
+    alternates: { canonical: `/blog/${post.slug}` },
+  };
 }
 
 function PostBody({ post }: { post: Post }) {

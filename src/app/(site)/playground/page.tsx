@@ -3,6 +3,7 @@ import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "Playground",
+  alternates: { canonical: "/playground" },
 };
 
 // Add experiments as src/app/(site)/playground/<name>/page.tsx

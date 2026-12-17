@@ -15,7 +15,10 @@ export async function generateMetadata({
 }: PageProps<"/resume/[type]">): Promise<Metadata> {
   const { type } = await params;
   if (!isResumeType(type)) return {};
-  return { title: `${getVariantMeta(type).label} résumé` };
+  return {
+    title: `${getVariantMeta(type).label} résumé`,
+    alternates: { canonical: `/resume/${type}` },
+  };
 }
 
 export default async function ResumeVariantPage({

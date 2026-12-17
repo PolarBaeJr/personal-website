@@ -1,5 +1,6 @@
 import { cacheLife, cacheTag } from "next/cache";
 import {
+  readContentStampsSync,
   readPostSync,
   readPostsSync,
   readSectionSync,
@@ -99,4 +100,26 @@ export async function getPost(
     draft: data.draft === true,
     html: renderMarkdown(data.body),
   };
+}
+
+// Last-changed times for the sitemap, keyed by section ("home",
+// "post:<slug>"), as "YYYY-MM-DDTHH:MM:SSZ". Empty when only seeds exist.
+export async function getContentStamps(): Promise<Record<string, string>> {
+  "use cache";
+  cacheLife("max");
+  cacheTag(
+    "content",
+    "content:site",
+    "content:home",
+    "content:about",
+    "content:projects",
+    "content:socials",
+    "posts",
+  );
+  return Object.fromEntries(
+    Object.entries(readContentStampsSync()).map(([section, stamp]) => [
+      section,
+      stamp.replace(" ", "T") + "Z",
+    ]),
+  );
 }

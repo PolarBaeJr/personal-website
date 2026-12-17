@@ -19,6 +19,7 @@ import { getResume } from "@/lib/resume";
 
 export const metadata: Metadata = {
   title: { absolute: siteIdentity.name },
+  alternates: { canonical: "/" },
 };
 
 // Every hole below falls back to an empty Skeleton, never the seed: an item

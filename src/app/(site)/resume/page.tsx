@@ -7,6 +7,7 @@ import { RESUME_TYPES } from "@/lib/resume-types";
 
 export const metadata: Metadata = {
   title: "Résumé",
+  alternates: { canonical: "/resume" },
 };
 
 export default function ResumePage() {

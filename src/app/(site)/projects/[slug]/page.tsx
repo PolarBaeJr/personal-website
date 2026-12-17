@@ -30,7 +30,11 @@ export async function generateMetadata({
   await io();
   const project = await getProject(slug);
   if (!project) return {};
-  return { title: project.title, description: project.summary };
+  return {
+    title: project.title,
+    description: project.summary,
+    alternates: { canonical: `/projects/${project.slug}` },
+  };
 }
 
 type ProjectImage = NonNullable<Project["images"]>[number];

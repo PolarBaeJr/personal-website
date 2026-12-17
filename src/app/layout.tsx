@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Instrument_Sans } from "next/font/google";
 import { ThemeSync } from "@/components/ThemeSync";
 import { siteIdentity } from "@/content/site";
+import { siteOrigin } from "@/lib/site-url";
 import { THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
@@ -12,6 +13,7 @@ const instrumentSans = Instrument_Sans({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteOrigin()),
   title: {
     default: siteIdentity.name,
     template: `%s | ${siteIdentity.name}`,

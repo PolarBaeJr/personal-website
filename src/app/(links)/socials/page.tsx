@@ -14,6 +14,7 @@ import type { SocialRowView } from "@/lib/content-view";
 
 export const metadata: Metadata = {
   title: { absolute: `${siteIdentity.name} | Links` },
+  alternates: { canonical: "/socials" },
 };
 
 const initials = siteIdentity.name

@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/Skeleton";
 
 export const metadata: Metadata = {
   title: "Other involvements",
+  alternates: { canonical: "/about" },
 };
 
 export default function AboutPage() {

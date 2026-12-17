@@ -125,6 +125,21 @@ export function readPostsSync(): Array<{ slug: string; data: PostData }> {
   }
 }
 
+// When each section and post last changed (SQLite's UTC created_at of the
+// current version), keyed by section. Empty without a DB.
+export function readContentStampsSync(): Record<string, string> {
+  const db = readHandle();
+  if (!db) return {};
+  try {
+    return Object.fromEntries(
+      listCurrentContent(db, "").map((row) => [row.meta.section, row.meta.createdAt]),
+    );
+  } catch (e) {
+    console.error(`content read stamps: ${(e as Error).message}`);
+    return {};
+  }
+}
+
 export function readPostSync(slug: string): PostData | undefined {
   return readPostsSync().find((post) => post.slug === slug)?.data;
 }

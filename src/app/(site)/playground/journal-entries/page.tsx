@@ -3,6 +3,7 @@ import { JournalTrainer } from "@/components/JournalTrainer";
 
 export const metadata: Metadata = {
   title: "Journal entry trainer",
+  alternates: { canonical: "/playground/journal-entries" },
 };
 
 export default function JournalEntriesPage() {

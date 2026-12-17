@@ -9,6 +9,7 @@ import { getOwner } from "@/lib/owner";
 
 export const metadata: Metadata = {
   title: "Projects",
+  alternates: { canonical: "/projects" },
 };
 
 async function LiveProjectList() {

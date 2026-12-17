@@ -10,6 +10,7 @@ import type { PostMeta } from "@/lib/posts";
 
 export const metadata: Metadata = {
   title: "Blog",
+  alternates: { canonical: "/blog" },
 };
 
 function PostList({ posts }: { posts: PostMeta[] }) {

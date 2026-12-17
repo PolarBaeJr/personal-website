@@ -3,6 +3,7 @@ import { ContactBlock } from "@/components/ContactBlock";
 
 export const metadata: Metadata = {
   title: "Contact",
+  alternates: { canonical: "/contact" },
 };
 
 export default function ContactPage() {
