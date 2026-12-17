@@ -49,9 +49,10 @@ ENV NODE_ENV=production \
     MEDIA_DIR=/data/media \
     TECTONIC_CACHE_DIR=/opt/tectonic-cache
 
-# tectonic downloads its bundle over HTTPS.
+# tectonic downloads its bundle over HTTPS. The font is for the text in the
+# application chart PNGs (sharp draws SVG text with the system's fonts).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates \
+ && apt-get install -y --no-install-recommends ca-certificates fontconfig fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=tectonic /usr/local/bin/tectonic /usr/local/bin/tectonic
 
@@ -76,6 +77,9 @@ RUN mkdir -p /data /opt/tectonic-cache /app/.next/cache/images \
  && chmod +x /usr/local/bin/entrypoint.sh
 # Fails the build if sharp's native binary for this platform is missing.
 RUN node -e "const s=require('sharp');console.log('sharp',s.versions.sharp,'vips',s.versions.vips,'heif input',!!s.format.heif.input.buffer)"
+# Fails the build if sharp can't draw SVG text (no usable font): a white
+# square with black text must come out with some pixel that isn't white.
+RUN node -e "const s=require('sharp');const svg='<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"120\" height=\"40\"><rect width=\"120\" height=\"40\" fill=\"#ffffff\"/><text x=\"8\" y=\"28\" font-size=\"24\" font-family=\"DejaVu Sans, Verdana, Arial, sans-serif\" fill=\"#000000\">Chart</text></svg>';s(Buffer.from(svg)).flatten({background:'#ffffff'}).raw().toBuffer().then(b=>{if(b.every(v=>v===255)){console.error('sharp drew no text: is a font installed?');process.exit(1)}console.log('sharp svg text ok')})"
 USER node
 
 # Warm tectonic's bundle and format cache as the node user, so runtime

@@ -163,8 +163,53 @@ CREATE TABLE IF NOT EXISTS upload_link_failures (
 CREATE INDEX IF NOT EXISTS upload_link_failures_by_at ON upload_link_failures(at);
 `;
 
+// The private job-application tracker: one row per application and one per
+// status change. Statuses are checked in code (zod), not here, so adding one
+// needs no table rebuild. resume_type and resume_version point at a version
+// in the résumé DB (another file, so no foreign key). Dates are
+// "YYYY-MM-DD"; created_at, updated_at and recorded_at are SQLite's (UTC).
+const APPLICATIONS_SCHEMA = `
+CREATE TABLE IF NOT EXISTS applications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  company TEXT NOT NULL,
+  role TEXT NOT NULL,
+  status TEXT NOT NULL,
+  date_applied TEXT NOT NULL,
+  deadline TEXT,
+  url TEXT,
+  location TEXT,
+  notes TEXT,
+  resume_type TEXT,
+  resume_version INTEGER,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CHECK ((resume_type IS NULL) = (resume_version IS NULL))
+);
+CREATE INDEX IF NOT EXISTS applications_by_status ON applications(status);
+CREATE INDEX IF NOT EXISTS applications_by_date ON applications(date_applied);
+CREATE TABLE IF NOT EXISTS application_transitions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  application_id INTEGER NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+  from_status TEXT,
+  to_status TEXT NOT NULL,
+  at TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  actor TEXT NOT NULL DEFAULT 'api',
+  recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS application_transitions_by_app
+  ON application_transitions(application_id, at, id);
+`;
+
 // MIGRATIONS[i] takes user_version i to i + 1.
-const MIGRATIONS = [SCHEMA, OWNER_SCHEMA, OAUTH_SCHEMA, MEDIA_SCHEMA, UPLOAD_LINKS_SCHEMA];
+const MIGRATIONS = [
+  SCHEMA,
+  OWNER_SCHEMA,
+  OAUTH_SCHEMA,
+  MEDIA_SCHEMA,
+  UPLOAD_LINKS_SCHEMA,
+  APPLICATIONS_SCHEMA,
+];
 
 function migrate(db: DatabaseSync) {
   const version = () =>

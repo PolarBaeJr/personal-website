@@ -1,6 +1,7 @@
 // MCP tools for the site's token-protected API: résumés, content sections,
-// photos and blog posts. Shared by the stdio server in mcp/ and the remote server
-// at src/app/mcp (through src/lib/mcp/remote.ts), so relative imports and
+// photos, blog posts and the private job-application tracker. Shared by the
+// stdio server in mcp/ and the remote server at src/app/mcp (through
+// src/lib/mcp/remote.ts), so relative imports and
 // packages only (no "@/", next/* or server-only), and it must type-check
 // under both the root and mcp/ tsconfigs. The
 // package.json next to this file marks it as an ES module for node.
@@ -21,7 +22,8 @@ export type Call = (
 export type ToolOptions = {
   call: Call;
   // "file" writes preview PDFs to a temp file (local server); "embed"
-  // returns them inline as a resource.
+  // returns them inline as a resource. Chart pictures are always returned
+  // inline; "file" also writes them to a temp file.
   pdf: "file" | "embed";
   // Whether upload_image may read a local file (the stdio server only; the
   // remote one must never read the server's filesystem).
@@ -63,6 +65,35 @@ const SECTION_GUIDE = `Sections and their shapes (objects are strict: unknown ke
 - projects: { projects: [{ slug, title, summary, description, category: "accounting" | "tech" | "other", tags: string[], links: [{ kind: "live" | "github", href }], draft: boolean (drafts are not shown publicly), hidden?, images?: [{ src, alt, width?, height? }] }] }. Slugs are unique, lowercase words joined by hyphens.
 - socials: { rows: [{ label, href, icon: "globe" | "document" | "linkedin" | "github" | "mail" | "shuttlecock" | "folder", quick? (also a small icon under the name), copy? (text with a copy button), hidden? } or { include: "emails" } (one row per site email)] } (the /socials page, top to bottom).
 Every href is "/..." (on site) or "https://...". Image src is "/media/<sha256>.webp" (from upload_image) or "/hobbies/<file>"; alt is required; copy width and height from upload_image. Never put the private phone number or address in any section.`;
+
+// The same list as src/lib/applications/statuses.ts (not imported: that
+// folder isn't marked as an ES module for node).
+const applicationStatus = z
+  .enum([
+    "applied",
+    "assessment",
+    "screen",
+    "interview",
+    "offer",
+    "accepted",
+    "rejected",
+    "withdrawn",
+    "ghosted",
+  ])
+  .describe("Application status");
+
+const applicationId = z.number().int().positive().describe("Application id from list_applications");
+
+const ymd = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .describe("YYYY-MM-DD");
+
+const APPLICATION_GUIDE = `The application tracker is private: nothing in it is ever shown on the site. An application is { id, company, role, status, dateApplied, deadline, url (the job posting), location, notes, resumeType, resumeVersion (the résumé version that was sent) } plus history, its status changes oldest first, each { from, to, at (the day it happened), note, actor }.
+Statuses: applied, assessment (an online assessment), screen (a phone or recruiter screen), interview, offer, accepted, rejected, withdrawn, ghosted.
+History rules: creating an application records its first entry on date_applied. Changing status adds an entry dated status_date (today on the server if left out), which must not be before the previous entry. History is never edited or removed, so to correct a wrong status, set the right one. Sending the status it already has adds nothing.
+resume_type alone links that type's current version; add resume_version for an earlier one.
+Tool inputs use snake_case, but validation errors name fields in camelCase (date_applied is dateApplied, status_date is statusDate, resume_type is resumeType, and so on).`;
 
 const POST_GUIDE =
   "A post is { title (<=200 chars), date (YYYY-MM-DD), summary (<=500 chars, shown on /blog), body (markdown; raw HTML is shown as text), draft? (drafts are not shown publicly) }.";
@@ -608,5 +639,182 @@ export function registerTools(server: McpServer, { call, pdf, localFiles }: Tool
     },
     ({ slug, version, note }) =>
       guarded(() => send(`/api/posts/${slug}/restore`, "POST", { version, note }, 201)),
+  );
+
+  // ---- Applications ----
+
+  const applicationFields = {
+    deadline: ymd.describe("Closing date of the posting, YYYY-MM-DD"),
+    url: z.string().url().max(2000).describe("Link to the job posting (http or https)"),
+    location: z.string().min(1).max(200),
+    notes: z.string().min(1).max(10000),
+    resume_type: type.describe("Résumé type that was sent"),
+    resume_version: z
+      .number()
+      .int()
+      .positive()
+      .describe("Version of that résumé type; omit for its current version"),
+  };
+
+  server.registerTool(
+    "list_applications",
+    {
+      description: `List job applications, newest first, optionally only those with one status. Also returns a summary of all of them: counts by status and the response, interview and offer rates.\n\n${APPLICATION_GUIDE}`,
+      inputSchema: { status: applicationStatus.optional() },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ status }) =>
+      guarded(() => getJson(`/api/applications${status ? `?status=${status}` : ""}`)),
+  );
+
+  server.registerTool(
+    "get_application",
+    {
+      description: "Get one job application with its status history, oldest change first.",
+      inputSchema: { id: applicationId },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ id }) => guarded(() => getJson(`/api/applications/${id}`)),
+  );
+
+  server.registerTool(
+    "create_application",
+    {
+      description: `Log a new job application. status defaults to applied and date_applied to today on the server.\n\n${APPLICATION_GUIDE}`,
+      inputSchema: {
+        company: z.string().min(1).max(200),
+        role: z.string().min(1).max(200).describe("Job title"),
+        status: applicationStatus.optional(),
+        date_applied: ymd.optional(),
+        deadline: applicationFields.deadline.optional(),
+        url: applicationFields.url.optional(),
+        location: applicationFields.location.optional(),
+        notes: applicationFields.notes.optional(),
+        resume_type: applicationFields.resume_type.optional(),
+        resume_version: applicationFields.resume_version.optional(),
+        status_note: z.string().max(500).optional().describe("Note on the first history entry"),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    },
+    ({ date_applied, resume_type, resume_version, status_note, ...rest }) =>
+      guarded(() =>
+        send(
+          "/api/applications",
+          "POST",
+          {
+            ...rest,
+            dateApplied: date_applied,
+            resumeType: resume_type,
+            resumeVersion: resume_version,
+            statusNote: status_note,
+          },
+          201,
+        ),
+      ),
+  );
+
+  server.registerTool(
+    "update_application",
+    {
+      description: `Change a job application. Only send what changes; everything else stays as it is. A new status adds a history entry dated status_date (today on the server if omitted) with status_note. null clears an optional field (deadline, url, location, notes, resume_type, resume_version).\n\n${APPLICATION_GUIDE}`,
+      inputSchema: {
+        id: applicationId,
+        company: z.string().min(1).max(200).optional(),
+        role: z.string().min(1).max(200).optional().describe("Job title"),
+        status: applicationStatus.optional(),
+        status_date: ymd.optional().describe("The day the status changed, YYYY-MM-DD; only with status"),
+        status_note: z
+          .string()
+          .max(500)
+          .optional()
+          .describe("Note on the new history entry; only with status"),
+        date_applied: ymd.optional(),
+        deadline: applicationFields.deadline.nullable().optional(),
+        url: applicationFields.url.nullable().optional(),
+        location: applicationFields.location.nullable().optional(),
+        notes: applicationFields.notes.nullable().optional(),
+        resume_type: applicationFields.resume_type.nullable().optional(),
+        resume_version: applicationFields.resume_version.nullable().optional(),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    ({ id, status_date, status_note, date_applied, resume_type, resume_version, ...rest }) =>
+      guarded(() =>
+        send(
+          `/api/applications/${id}`,
+          "PATCH",
+          {
+            ...rest,
+            statusDate: status_date,
+            statusNote: status_note,
+            dateApplied: date_applied,
+            resumeType: resume_type,
+            resumeVersion: resume_version,
+          },
+          200,
+        ),
+      ),
+  );
+
+  server.registerTool(
+    "delete_application",
+    {
+      description:
+        "Delete a job application for good, with its status history. This can't be undone, so only do it when the user asks to remove one; to record an outcome, use update_application with a status instead.",
+      inputSchema: { id: applicationId },
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    },
+    ({ id }) =>
+      guarded(async () => {
+        const res = await call(`/api/applications/${id}`, { method: "DELETE" });
+        if (!res.ok) return httpError(res);
+        return text(await res.json());
+      }),
+  );
+
+  server.registerTool(
+    "get_application_chart",
+    {
+      description:
+        "Get a chart of the job applications as a picture (PNG) together with its numbers. flow: how applications moved from applied through each stage to where they stand now. weekly: applications sent per week. status: how many are at each status, with the response, interview and offer rates." +
+        (pdf === "file" ? " The picture is also written to a temp file; its path is in the result." : ""),
+      inputSchema: {
+        chart: z.enum(["flow", "weekly", "status"]).default("flow").describe("Which chart"),
+        theme: z.enum(["light", "dark"]).default("light").describe("Colours of the picture"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ chart, theme }) =>
+      guarded(async () => {
+        const route = `/api/applications/chart?chart=${chart}&theme=${theme}`;
+        const [numbers, picture] = await Promise.all([
+          call(`${route}&format=json`),
+          call(`${route}&format=png`),
+        ]);
+        if (!numbers.ok) return httpError(numbers);
+        if (!picture.ok) return httpError(picture);
+        const bytes = new Uint8Array(await picture.arrayBuffer());
+        const result: Record<string, unknown> = { ...((await numbers.json()) as object) };
+        if (pdf === "file") {
+          const file = path.join(os.tmpdir(), `application-chart-${chart}-${randomUUID()}.png`);
+          await fs.writeFile(file, bytes);
+          result.path = file;
+        }
+        if (bytes.byteLength > MAX_EMBED_BYTES) {
+          result.note = "Picture too large to include";
+          return text(result);
+        }
+        return {
+          content: [
+            { type: "image", data: Buffer.from(bytes).toString("base64"), mimeType: "image/png" },
+            { type: "text", text: JSON.stringify(result, null, 2) },
+          ],
+        };
+      }),
   );
 }

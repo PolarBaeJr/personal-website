@@ -13,6 +13,7 @@ export function SaveBar({
   note,
   onNoteChange,
   saveLabel = "Save",
+  showNote = true,
 }: {
   state: Omit<FormState, "version">;
   pending: boolean;
@@ -20,6 +21,8 @@ export function SaveBar({
   note: string;
   onNoteChange: (note: string) => void;
   saveLabel?: string;
+  // False for editors whose saves keep no version history.
+  showNote?: boolean;
 }) {
   const noteId = useId();
   let status: string;
@@ -32,20 +35,22 @@ export function SaveBar({
   return (
     <div className="admin-savebar">
       <div className="admin-savebar-inner">
-        <div className="admin-savebar-note">
-          <label htmlFor={noteId} className="admin-label">
-            What changed? <span className="admin-muted">(optional note for your history)</span>
-          </label>
-          <input
-            id={noteId}
-            name="note"
-            className="admin-input"
-            value={note}
-            maxLength={500}
-            autoComplete="off"
-            onChange={(e) => onNoteChange(e.target.value)}
-          />
-        </div>
+        {showNote && (
+          <div className="admin-savebar-note">
+            <label htmlFor={noteId} className="admin-label">
+              What changed? <span className="admin-muted">(optional note for your history)</span>
+            </label>
+            <input
+              id={noteId}
+              name="note"
+              className="admin-input"
+              value={note}
+              maxLength={500}
+              autoComplete="off"
+              onChange={(e) => onNoteChange(e.target.value)}
+            />
+          </div>
+        )}
         <button
           type="submit"
           className="btn btn--primary admin-btn"

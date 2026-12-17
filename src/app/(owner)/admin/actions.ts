@@ -9,6 +9,11 @@ import { deletePhoto } from "@/lib/media/library";
 import { checkOwner, requireOwner } from "@/lib/owner";
 import { ensureSeeded } from "@/lib/resume-data";
 import { isResumeType } from "@/lib/resume-types";
+import {
+  createApplication,
+  deleteApplication,
+  updateApplication,
+} from "@/lib/write/applications";
 import { restoreSection, saveSection } from "@/lib/write/content";
 import {
   createPost,
@@ -52,6 +57,7 @@ const ERRORS: Record<string, string> = {
   version_not_found: "That version doesn't exist any more.",
   post_exists: "There's already a post at that web address. Pick another one.",
   post_not_found: "This post was deleted somewhere else. Reload to check.",
+  application_not_found: "This application was deleted somewhere else. Reload to check.",
   compile_failed: "The PDF couldn't be built, so nothing was changed.",
   "imported PDFs cannot become current":
     "That version is an uploaded PDF without its source, so it can't be made current.",
@@ -221,6 +227,52 @@ export async function rebuildResumeAction(
   } catch (e) {
     return failed("rebuild resume", e);
   }
+}
+
+// Creates an application or changes one. The date and note of a status
+// change arrive as their own form fields (they aren't part of what the
+// editor compares to decide whether there are unsaved changes).
+export async function saveApplicationAction(formData: FormData): Promise<FormState> {
+  if (!(await checkOwner(formData.get("csrf")))) return { ok: false, message: SIGNED_OUT };
+  const data = parseData(formData);
+  if (typeof data !== "object" || data === null) {
+    return { ok: false, message: "The form sent nothing to save." };
+  }
+  try {
+    if (formData.get("mode") === "create") {
+      return toState(createApplication(data, "admin"), "Saved.");
+    }
+    const id = positiveInt(text(formData, "id"));
+    if (!id) return { ok: false, message: "Unknown application." };
+    const statusDate = text(formData, "statusDate");
+    const statusNote = text(formData, "statusNote").trim();
+    const patch = {
+      ...data,
+      ...(statusDate ? { statusDate } : {}),
+      ...(statusNote ? { statusNote } : {}),
+    };
+    return toState(updateApplication(id, patch, "admin"), "Saved.");
+  } catch (e) {
+    return failed("save application", e);
+  }
+}
+
+// For good: there is no history to bring an application back from.
+export async function deleteApplicationAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  if (!(await checkOwner(formData.get("csrf")))) return { ok: false, message: SIGNED_OUT };
+  const id = positiveInt(text(formData, "id"));
+  if (!id) return { ok: false, message: "Unknown application." };
+  let state: FormState;
+  try {
+    state = toState(deleteApplication(id), "Deleted.");
+  } catch (e) {
+    return failed("delete application", e);
+  }
+  if (!state.ok) return state;
+  redirect("/admin/applications");
 }
 
 // Admin, Connected apps. Plain form actions: they redirect back to the list.

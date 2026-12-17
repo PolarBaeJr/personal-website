@@ -64,6 +64,17 @@ export const FIELD_LABELS: Record<string, string> = {
   // posts
   date: "Date",
   body: "Post text",
+  // applications (role is above)
+  company: "Company",
+  status: "Status",
+  dateApplied: "Date applied",
+  deadline: "Deadline",
+  url: "Link to the posting",
+  notes: "Notes",
+  resumeType: "Résumé sent",
+  resumeVersion: "Résumé version",
+  statusDate: "Date of this change",
+  statusNote: "Note about this change",
 };
 
 export const SECTION_LABELS: Record<string, string> = {
@@ -116,6 +127,21 @@ const MESSAGES: [RegExp, string][] = [
   [/^must be at most \d+ bytes$/, "This post is too long."],
   [/^must be \/hobbies\//, "This photo isn't one uploaded here. Upload it again."],
   [/^width and height go together$/, "Upload the photo again."],
+  [/^must start with "http:\/\/" or "https:\/\/"$/, 'Links start with "https://".'],
+  [
+    /^must not be before the previous status change \((.+)\)$/,
+    "This is earlier than the status change before it. Pick that day or a later one.",
+  ],
+  [
+    /^must not be after the next status change \((.+)\)$/,
+    "This is later than the first status change in the history. Pick that day or an earlier one.",
+  ],
+  [/^only goes with a change of status$/, "This is only saved when the status changes."],
+  [/^this résumé type has no version yet$/, "That résumé has no version yet. Pick another, or None."],
+  [/^the \w+ résumé has no version \d+$/, "That résumé version doesn't exist. Pick another."],
+  [/^needs resumeType too$/, "Pick which résumé first."],
+  [/^clear resumeType and resumeVersion together$/, "Pick a résumé and a version, or None."],
+  [/^send at least one field$/, "Nothing was changed."],
 ];
 
 export function friendlyMessage(message: string): string {

@@ -12,6 +12,7 @@
     "resume:pull": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/resume-sync.ts pull",
     "resume:push": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/resume-sync.ts push",
     "journal:check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-journal-scenarios.ts",
+    "applications:check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-application-charts.ts",
     "owner:hash-password": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/hash-owner-password.ts",
     "owner:sign-out-all": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning scripts/sign-out-all.ts"
   },

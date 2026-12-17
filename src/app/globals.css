@@ -3327,4 +3327,211 @@
     flex-wrap: wrap;
     gap: var(--space-2);
   }
+
+  /* Applications: the chart box. Every chart sits in the same grid cell,
+     so the box keeps the height of the tallest one. */
+  .chart-panel {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+    padding: var(--space-3) var(--space-4) var(--space-4);
+    border: 1px solid var(--line);
+    border-top: 2px solid var(--cobalt);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+
+  .chart-panel-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .chart-tabs {
+    flex: 1;
+    min-width: 0;
+    justify-content: center;
+  }
+
+  .chart-tabs .admin-tab {
+    white-space: nowrap;
+  }
+
+  /* On a phone the three tabs and both buttons only fit with tighter tabs. */
+  @media (max-width: 639px) {
+    .chart-tabs {
+      gap: 0;
+    }
+
+    .chart-tabs .admin-tab {
+      padding-inline: 0.375rem;
+    }
+  }
+
+  .chart-nav-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--ink);
+    cursor: pointer;
+    transition: border-color 150ms, color 150ms;
+  }
+
+  .chart-nav-btn:hover {
+    border-color: var(--cobalt);
+    color: var(--cobalt);
+  }
+
+  .chart-nav-btn svg {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+
+  .chart-stack {
+    display: grid;
+    min-width: 0;
+  }
+
+  .chart-slot {
+    grid-area: 1 / 1;
+    min-width: 0;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 150ms, visibility 0s 150ms;
+  }
+
+  .chart-slot[data-active] {
+    visibility: visible;
+    opacity: 1;
+    transition: opacity 150ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chart-slot,
+    .chart-slot[data-active] {
+      transition: none;
+    }
+  }
+
+  .chart-figure {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .chart-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    font-family: var(--font-body);
+  }
+
+  .chart-narrow {
+    display: none;
+    max-width: 26rem;
+    margin-inline: auto;
+  }
+
+  @media (max-width: 640px) {
+    .chart-panel {
+      padding: var(--space-2) var(--space-3) var(--space-3);
+    }
+
+    .chart-wide {
+      display: none;
+    }
+
+    .chart-narrow {
+      display: block;
+    }
+  }
+
+  .chart-data summary {
+    width: fit-content;
+    padding-block: 0.7rem;
+    color: var(--slate);
+    font-size: 0.9375rem;
+    cursor: pointer;
+  }
+
+  .chart-data summary:hover {
+    color: var(--cobalt);
+  }
+
+  .chart-data table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+  }
+
+  .chart-data caption {
+    padding-bottom: var(--space-2);
+    color: var(--slate);
+    text-align: left;
+  }
+
+  .chart-data th,
+  .chart-data td {
+    padding: var(--space-2) var(--space-3) var(--space-2) 0;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .chart-data th {
+    font-weight: 600;
+  }
+
+  /* Applications: the status filter and the tags on each row. */
+  .app-filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .app-filter-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-inline: var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--slate);
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition: border-color 150ms, color 150ms;
+  }
+
+  .app-filter-link:hover {
+    border-color: var(--cobalt);
+    color: var(--cobalt);
+  }
+
+  .app-filter-link[aria-current="page"] {
+    border-color: var(--cobalt);
+    background: color-mix(in srgb, var(--cobalt) 12%, transparent);
+    color: var(--cobalt);
+  }
+
+  .app-row-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    margin-top: var(--space-1);
+  }
+
+  .app-row-link {
+    color: var(--cobalt);
+    font-size: 0.875rem;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
 }

@@ -14,6 +14,7 @@ export function EditorForm({
   hidden,
   preview,
   saveLabel,
+  showNote,
   children,
 }: {
   form: SaveFormHandle;
@@ -21,6 +22,7 @@ export function EditorForm({
   hidden: Record<string, string>;
   preview?: ReactNode;
   saveLabel?: string;
+  showNote?: boolean;
   children: ReactNode;
 }) {
   const [showPreview, setShowPreview] = useState(false);
@@ -60,6 +62,7 @@ export function EditorForm({
         note={form.note}
         onNoteChange={form.setNote}
         saveLabel={saveLabel}
+        showNote={showNote}
       />
     </form>
   );

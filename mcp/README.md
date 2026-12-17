@@ -1,8 +1,9 @@
 # Site MCP server
 
 Lets Claude Code edit the site through its token-protected API: the résumé
-`.tex` sources (`/api/resume/*`), the content sections (`/api/content/*`) and
-blog posts (`/api/posts/*`). The tools themselves are in
+`.tex` sources (`/api/resume/*`), the content sections (`/api/content/*`),
+blog posts (`/api/posts/*`) and the private job-application tracker
+(`/api/applications/*`). The tools themselves are in
 `src/lib/mcp/tools.ts`; `src/index.ts` only wires them to stdio. It runs with
 Node's built-in type stripping, so there is no build output; `npm run build`
 only type-checks.
@@ -47,6 +48,12 @@ export RESUME_API_URL=http://localhost:3100
 | `delete_post(slug)` | Takes a post down; history is kept |
 | `list_post_versions(slug)` | History for one post |
 | `restore_post(slug, version, note?)` | Copies an earlier version into a new current one (also undoes a delete) |
+| `list_applications(status?)` | Job applications, newest first, with counts by status and the response, interview and offer rates |
+| `get_application(id)` | One application with its status history |
+| `create_application(company, role, status?, date_applied?, deadline?, url?, location?, notes?, resume_type?, resume_version?, status_note?)` | Logs an application; status defaults to applied and the date to today |
+| `update_application(id, ...)` | Changes only the fields sent; a new `status` adds a history entry dated `status_date`; `null` clears an optional field |
+| `delete_application(id)` | Deletes an application and its history for good |
+| `get_application_chart(chart?, theme?)` | A chart (`flow`, `weekly` or `status`) as a PNG with its numbers, and a temp-file path |
 
 The tex must use `\resumephone` and `\resumeaddress`, never the literal values.
 The API rejects tex, content and posts that contain them.

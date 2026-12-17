@@ -70,6 +70,19 @@ Upload photos from Admin (the profile photo on About you, screenshots on Project
 - Uploads go to `POST /api/media`, with the API token or the owner session.
 - Cloudflare must allow request bodies of 16 MB (the free plan allows 100 MB).
 
+## Applications
+
+A private tracker for job applications at `/admin/applications` (sign-in only; nothing in it is ever shown on the site). Each application has a company, role, status, the date applied, and optionally a deadline, a link to the posting, a location, notes and the résumé version that was sent.
+
+- Statuses: applied, online assessment, screen, interview, offer, accepted, rejected, withdrawn, ghosted. Every change of status is kept as a line of history with the day it happened, which can be in the past (not before the change before it).
+- The page has three charts, one shown at a time: the flow from applied through each stage to where things stand now, applications per week, and the count at each status with response, interview and offer rates. "Show the numbers" under each chart gives the same data as a table.
+- API (token only, like the rest of `/api`): `GET` and `POST /api/applications`, `GET`, `PATCH` and `DELETE /api/applications/<id>`, and `GET /api/applications/chart?chart=flow|weekly|status&theme=light|dark&format=png|json`. `PATCH` takes only the fields to change; `null` clears an optional one.
+- Stored in `content.db` (tables `applications` and `application_transitions`), so it is backed up with the data volume. The tables are added the first time the new version starts.
+- Deleting an application is for good: its history goes too, and there is no restore.
+- "Today" is the server's date (`TZ` in `docker/docker-compose.yml`).
+- The chart PNGs need a font on the server. The Docker image installs DejaVu Sans, and the build fails if text can't be drawn.
+- `npm run applications:check` checks the date maths and the chart layouts.
+
 ## Using the site from the Claude app
 
 The same tools as the local MCP server (`mcp/`) are served at `https://matthewcheng.net/mcp`, so the Claude app (web, desktop or phone) can edit the site in any chat. It signs in with OAuth: you approve each connection on a page that needs your owner sign-in.
@@ -81,6 +94,8 @@ Needs `OWNER_PASSWORD_HASH` and `RESUME_API_TOKEN` set on the server (the tools 
 3. Press Connect. Sign in if asked, then press Allow. It then works in any chat, including on your phone.
 
 Edits show in History as "Claude (connected app)". Résumé versions don't record who made them.
+
+The application tracker is there too: ask Claude to log an application, mark one as rejected, or show a chart (`get_application_chart` returns the picture and its numbers).
 
 To disconnect, open Admin > Connected apps. Changing the password, `npm run owner:sign-out-all` or unsetting `OWNER_PASSWORD_HASH` disconnects everything.
 
