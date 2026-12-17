@@ -32,6 +32,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/media/[file]">) 
     "cache-control": "public, max-age=31536000, immutable",
     etag,
     "x-content-type-options": "nosniff",
+    // next.config.ts leaves /media/ out of the site CSP so this one is sent.
     "content-security-policy": "default-src 'none'",
   };
   if (req.headers.get("if-none-match") === etag) {
