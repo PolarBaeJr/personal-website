@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { isNavGroup, nav, type NavGroup } from "@/content/site";
+import { isNavGroup, nav, type NavGroup } from "@/content/nav";
 
 function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/";

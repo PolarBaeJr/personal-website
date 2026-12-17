@@ -174,6 +174,8 @@ export function buildResume(
     header: {
       name: parsed.name || siteIdentity.name,
       location,
+      // Plain addresses; nothing renders these. If that changes, emails must
+      // go through EmailLink.
       contacts: [
         ...site.emails.map((e) => ({
           label: e.label,

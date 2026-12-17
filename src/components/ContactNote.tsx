@@ -1,10 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { decodeEmail } from "@/lib/email-obfuscate";
 
 // A note composer that never sends anything itself: "Open in Gmail" opens a
 // pre-filled Gmail draft in a new tab, and "Copy note" puts the text on the
 // clipboard to paste anywhere. Nothing is stored or posted by this site.
+// `to` is an encodeEmail() token, decoded only inside the two handlers.
 export function ContactNote({ to }: { to: string }) {
   const [name, setName] = useState("");
   const [from, setFrom] = useState("");
@@ -23,7 +25,7 @@ export function ContactNote({ to }: { to: string }) {
     event.preventDefault();
     const params = new URLSearchParams({
       view: "cm",
-      to,
+      to: decodeEmail(to),
       su: subject,
       body: note(),
     });
@@ -37,7 +39,7 @@ export function ContactNote({ to }: { to: string }) {
   async function copyNote() {
     try {
       await navigator.clipboard.writeText(
-        `To: ${to}\nSubject: ${subject}\n\n${note()}`,
+        `To: ${decodeEmail(to)}\nSubject: ${subject}\n\n${note()}`,
       );
     } catch {
       return;

@@ -1,16 +1,26 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { decodeEmail } from "@/lib/email-obfuscate";
 
 // Icon-only copy button for the links page. Swaps to a tick for 1.5s after
 // copying; the visually hidden status text announces it to screen readers.
-export function CopyIconButton({ text, label }: { text: string; label: string }) {
+// With `encoded`, `text` is an encodeEmail() token, decoded only on click.
+export function CopyIconButton({
+  text,
+  label,
+  encoded,
+}: {
+  text: string;
+  label: string;
+  encoded?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   async function handleClick() {
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(encoded ? decodeEmail(text) : text);
     } catch {
       return;
     }

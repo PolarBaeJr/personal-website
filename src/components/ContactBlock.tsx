@@ -3,9 +3,11 @@ import { io } from "next/cache";
 import { ContactNote } from "@/components/ContactNote";
 import { CopyButton } from "@/components/CopyButton";
 import { EditLink } from "@/components/EditLink";
+import { EmailLink } from "@/components/ObfuscatedEmail";
 import { Skeleton } from "@/components/Skeleton";
 import { displayUrl, type Site } from "@/content/site";
 import { getSite } from "@/lib/content";
+import { encodeEmail } from "@/lib/email-obfuscate";
 
 const reasons = [
   "You need a teammate for a case competition or hackathon",
@@ -17,17 +19,19 @@ const reasons = [
 function ContactRows({ site }: { site: Site }) {
   return (
     <dl className="contact-rows">
-      {site.emails.map((email) => (
-        <div key={email.address} className="contact-row">
-          <dt>{email.label}</dt>
-          <dd className="contact-value">
-            <a href={`mailto:${email.address}`} className="text-link">
-              {email.address}
-            </a>
-            <CopyButton text={email.address} />
-          </dd>
-        </div>
-      ))}
+      {site.emails.map((email) => {
+        // Keys are serialised into the server payload, so key on the token.
+        const encoded = encodeEmail(email.address);
+        return (
+          <div key={encoded} className="contact-row">
+            <dt>{email.label}</dt>
+            <dd className="contact-value">
+              <EmailLink encoded={encoded} className="text-link" />
+              <CopyButton text={encoded} encoded />
+            </dd>
+          </div>
+        );
+      })}
       {site.links.map((link) => (
         <div key={link.href} className="contact-row">
           <dt>{link.label}</dt>
@@ -53,7 +57,7 @@ async function LiveContactRows() {
 
 async function LiveContactNote() {
   await io();
-  return <ContactNote to={(await getSite()).email} />;
+  return <ContactNote to={encodeEmail((await getSite()).email)} />;
 }
 
 // Shared by /contact (h2 subheads) and the home page (h3, under its own h2).

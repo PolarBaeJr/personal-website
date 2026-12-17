@@ -113,12 +113,36 @@
     <p>At least the books balance, which is more than the server can say right now.</p>
     <p>Need me in the meantime?</p>
     <ul class="links">
-      <li><a href="mailto:matthewcheng833@gmail.com">matthewcheng833@gmail.com</a></li>
+      <li><a id="mail"><noscript>Email is on the contact page once the site is back.</noscript></a></li>
       <li><a href="https://www.linkedin.com/in/matthew-cheng-79b382292/">LinkedIn</a></li>
       <li><a href="https://github.com/PolarBaeJr">GitHub</a></li>
     </ul>
     <!--REF-->
   </div>
 </main>
+<script>
+  // The address is stored encoded so it is not in the page source. Same
+  // scheme as src/lib/email-obfuscate.ts; the token comes from encodeEmail().
+  (function () {
+    var token = "QAoKWkEbBAoDJV9HTQhDAAEXWhcNExAEAQ";
+    var key = "ledger-tie-out";
+    var link = document.getElementById("mail");
+    try {
+      var base64 = token.replace(/-/g, "+").replace(/_/g, "/");
+      while (base64.length % 4) base64 += "=";
+      var binary = atob(base64);
+      var address = "";
+      for (var i = 0; i < binary.length; i++) {
+        address += String.fromCharCode(
+          binary.charCodeAt(binary.length - 1 - i) ^ key.charCodeAt(i % key.length)
+        );
+      }
+      link.href = "mail" + "to:" + address;
+      link.textContent = address;
+    } catch (e) {
+      link.parentNode.hidden = true;
+    }
+  })();
+</script>
 </body>
 </html>

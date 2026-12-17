@@ -9,6 +9,7 @@ import type {
   Socials,
 } from "@/lib/content-store/schema";
 import type { PostMeta } from "@/lib/posts";
+import { encodeEmail } from "@/lib/email-obfuscate";
 import type { ResumeExperience } from "@/lib/resume";
 
 // What visitors see of each section: hidden items dropped, drafts only with
@@ -74,22 +75,30 @@ export function visibleAbout(about: About): About {
   };
 }
 
-export type SocialRowView = {
-  label: string;
-  href: string;
-  icon: SocialIconName;
-  quick?: boolean;
-  copy?: string;
-};
+// Email rows carry an encodeEmail() token instead of an href, so the address
+// never reaches the HTML; the page decodes it in the browser.
+export type SocialRowView =
+  | {
+      label: string;
+      href: string;
+      icon: SocialIconName;
+      quick?: boolean;
+      copy?: string;
+    }
+  | {
+      label: string;
+      icon: "mail";
+      quick?: boolean;
+      email: string;
+    };
 
 export function socialRows(socials: Socials, site: Site): SocialRowView[] {
   return socials.rows.flatMap((row): SocialRowView[] => {
     if ("include" in row) {
       return shown(site.emails).map((email, index) => ({
         label: email.label,
-        href: `mailto:${email.address}`,
         icon: "mail",
-        copy: email.address,
+        email: encodeEmail(email.address),
         quick: index === 0,
       }));
     }

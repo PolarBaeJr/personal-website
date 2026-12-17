@@ -6,6 +6,7 @@ import Link from "next/link";
 import { siteIdentity, type Site } from "@/content/site";
 import { CopyIconButton } from "@/components/CopyIconButton";
 import { EditLink } from "@/components/EditLink";
+import { EmailLink, EmailText } from "@/components/ObfuscatedEmail";
 import { Skeleton } from "@/components/Skeleton";
 import { SocialIcon } from "@/components/SocialIcon";
 import { getSite, getSocials } from "@/lib/content";
@@ -33,6 +34,13 @@ function SocialAnchor({
   children: React.ReactNode;
   label?: string;
 }) {
+  if ("email" in social) {
+    return (
+      <EmailLink encoded={social.email} className={className} label={label}>
+        {children}
+      </EmailLink>
+    );
+  }
   if (social.href.startsWith("/")) {
     return (
       <Link href={social.href} className={className} aria-label={label}>
@@ -104,16 +112,31 @@ function LinksBody({
               <SocialIcon name={social.icon} className="links-btn-icon" />
               <span className="links-btn-text">
                 <span className="links-btn-label">{social.label}</span>
-                {social.copy && (
-                  <span className="links-btn-sub">{social.copy}</span>
+                {"email" in social ? (
+                  <span className="links-btn-sub">
+                    <EmailText encoded={social.email} />
+                  </span>
+                ) : (
+                  social.copy && (
+                    <span className="links-btn-sub">{social.copy}</span>
+                  )
                 )}
               </span>
             </SocialAnchor>
-            {social.copy && (
+            {"email" in social ? (
+              // Labelled by the row's name: an aria-label is in the HTML.
               <CopyIconButton
-                text={social.copy}
-                label={`Copy ${social.copy}`}
+                text={social.email}
+                encoded
+                label={`Copy ${social.label}`}
               />
+            ) : (
+              social.copy && (
+                <CopyIconButton
+                  text={social.copy}
+                  label={`Copy ${social.copy}`}
+                />
+              )
             )}
           </li>
         ))}
