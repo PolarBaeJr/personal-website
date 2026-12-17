@@ -107,10 +107,13 @@ export function describePath(path: string): string {
     .join(", ");
 }
 
+// The patterns starting with a capital match zod's own default wording, not
+// messages written in this repo, so check them whenever zod is upgraded.
 const MESSAGES: [RegExp, string][] = [
   [/^must not be empty$/, "This can't be empty."],
-  [/^Required$/, "This is required."],
-  [/^Invalid email$/, "This isn't a valid email address."],
+  [/^Invalid input: expected \w+, received undefined$/, "This is required."],
+  [/^Invalid option: expected one of /, "Pick one of the options."],
+  [/^Invalid email address$/, "This isn't a valid email address."],
   [/^must start with "\/" or "https:\/\/"$/, 'Links start with "https://", or "/" for a page on this site.'],
   [/^must start with "\/"$/, 'This must start with "/".'],
   [/^must be one of emails\[\]\.address$/, "Pick one of your email addresses."],
@@ -122,8 +125,8 @@ const MESSAGES: [RegExp, string][] = [
   [/^must not contain a phone number$/, "This can't contain a phone number."],
   [/^must not contain a LinkedIn URL$/, "This can't contain a LinkedIn link."],
   [/^must not contain the private phone number or address$/, "This can't contain your private phone number or address."],
-  [/^Array must contain at least 1 element/, "Add at least one."],
-  [/^String must contain at most/, "This is too long."],
+  [/^Too small: expected array to have >=1 items$/, "Add at least one."],
+  [/^Too big: expected string to have <=\d+ characters$/, "This is too long."],
   [/^must be at most \d+ bytes$/, "This post is too long."],
   [/^must be \/hobbies\//, "This photo isn't one uploaded here. Upload it again."],
   [/^width and height go together$/, "Upload the photo again."],

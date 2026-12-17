@@ -54,7 +54,7 @@ const image = z
 const email = z
   .object({
     label: text,
-    address: z.string().email(),
+    address: z.email(),
     hidden,
   })
   .strict();
@@ -69,7 +69,7 @@ export const siteSchema = z
     about: z.array(text),
     // Short facts shown after the location under the home intro.
     focus: z.array(text),
-    email: z.string().email(),
+    email: z.email(),
     emails: z.array(email).min(1),
     links: z.array(siteLink),
     location: text,
@@ -81,7 +81,7 @@ export const siteSchema = z
   .superRefine((site, ctx) => {
     if (!site.emails.some((e) => e.address === site.email)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["email"],
         message: "must be one of emails[].address",
       });
@@ -149,7 +149,7 @@ const CONTACT_PATTERNS: [RegExp, string][] = [
 // Only name, role, org appear.
 const noContact = text.superRefine((value, ctx) => {
   for (const [re, message] of CONTACT_PATTERNS) {
-    if (re.test(value)) ctx.addIssue({ code: z.ZodIssueCode.custom, message });
+    if (re.test(value)) ctx.addIssue({ code: "custom", message });
   }
 });
 
@@ -197,7 +197,7 @@ export const projectsSchema = z
     data.projects.forEach((p, i) => {
       if (seen.has(p.slug)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           path: ["projects", i, "slug"],
           message: "duplicate slug",
         });
@@ -292,10 +292,10 @@ export const sectionSchemas: { [S in SectionName]: z.ZodType<SectionData[S]> } =
 export type Issue = { path: string; message: string };
 
 // ["projects", 2, "links", 0, "kind"] -> "projects[2].links[0].kind"
-function issuePath(path: (string | number)[]): string {
+function issuePath(path: PropertyKey[]): string {
   return path
     .map((part, i) =>
-      typeof part === "number" ? `[${part}]` : i === 0 ? part : `.${part}`,
+      typeof part === "number" ? `[${part}]` : i === 0 ? String(part) : `.${String(part)}`,
     )
     .join("");
 }

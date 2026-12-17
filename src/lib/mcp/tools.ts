@@ -89,6 +89,13 @@ const ymd = z
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .describe("YYYY-MM-DD");
 
+// An optional field that null clears. The description is set again on the
+// outer schema, which is the one tools/list reads it from.
+function clearable<T extends z.ZodType>(field: T) {
+  const outer = field.nullable().optional();
+  return field.description ? outer.describe(field.description) : outer;
+}
+
 const APPLICATION_GUIDE = `The application tracker is private: nothing in it is ever shown on the site. An application is { id, company, role, status, dateApplied, deadline, url (the job posting), location, notes, resumeType, resumeVersion (the résumé version that was sent) } plus history, its status changes oldest first, each { from, to, at (the day it happened), note, actor }.
 Statuses: applied, assessment (an online assessment), screen (a phone or recruiter screen), interview, offer, accepted, rejected, withdrawn, ghosted.
 History rules: creating an application records its first entry on date_applied. Changing status adds an entry dated status_date (today on the server if left out), which must not be before the previous entry. History is never edited or removed, so to correct a wrong status, set the right one. Sending the status it already has adds nothing.
@@ -457,7 +464,7 @@ export function registerTools(server: McpServer, { call, pdf, localFiles }: Tool
           .max(21_000_000)
           .optional()
           .describe("The image itself, base64-encoded (a data: URL prefix is fine)"),
-        url: z.string().url().optional().describe("A public https URL of the image"),
+        url: z.url().optional().describe("A public https URL of the image"),
       },
     },
     ({ path: file, data_base64, url }) =>
@@ -532,7 +539,7 @@ export function registerTools(server: McpServer, { call, pdf, localFiles }: Tool
     {
       description:
         "Check a link from create_upload_link: status is waiting (not sent yet), done (with src, width and height) or expired.",
-      inputSchema: { id: z.string().uuid().describe("The id from create_upload_link") },
+      inputSchema: { id: z.uuid().describe("The id from create_upload_link") },
     },
     ({ id }) => guarded(() => getJson(`/api/media/links/${id}`)),
   );
@@ -645,7 +652,7 @@ export function registerTools(server: McpServer, { call, pdf, localFiles }: Tool
 
   const applicationFields = {
     deadline: ymd.describe("Closing date of the posting, YYYY-MM-DD"),
-    url: z.string().url().max(2000).describe("Link to the job posting (http or https)"),
+    url: z.url().max(2000).describe("Link to the job posting (http or https)"),
     location: z.string().min(1).max(200),
     notes: z.string().min(1).max(10000),
     resume_type: type.describe("Résumé type that was sent"),
@@ -729,12 +736,12 @@ export function registerTools(server: McpServer, { call, pdf, localFiles }: Tool
           .optional()
           .describe("Note on the new history entry; only with status"),
         date_applied: ymd.optional(),
-        deadline: applicationFields.deadline.nullable().optional(),
-        url: applicationFields.url.nullable().optional(),
-        location: applicationFields.location.nullable().optional(),
-        notes: applicationFields.notes.nullable().optional(),
-        resume_type: applicationFields.resume_type.nullable().optional(),
-        resume_version: applicationFields.resume_version.nullable().optional(),
+        deadline: clearable(applicationFields.deadline),
+        url: clearable(applicationFields.url),
+        location: clearable(applicationFields.location),
+        notes: clearable(applicationFields.notes),
+        resume_type: clearable(applicationFields.resume_type),
+        resume_version: clearable(applicationFields.resume_version),
       },
       annotations: {
         readOnlyHint: false,

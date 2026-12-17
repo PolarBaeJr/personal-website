@@ -47,7 +47,7 @@ export const createApplicationSchema = z
   .superRefine((data, ctx) => {
     if (data.resumeVersion !== undefined && data.resumeType === undefined) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["resumeVersion"],
         message: "needs resumeType too",
       });
@@ -74,7 +74,7 @@ export const updateApplicationSchema = z
   .strict()
   .superRefine((data, ctx) => {
     if (Object.values(data).every((value) => value === undefined)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [], message: "send at least one field" });
+      ctx.addIssue({ code: "custom", path: [], message: "send at least one field" });
     }
   });
 
