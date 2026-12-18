@@ -5,11 +5,18 @@ import type {
   Transition,
 } from "@/lib/applications/schema";
 import type { ApplicationStatus } from "@/lib/applications/statuses";
+import { countWaiting } from "@/lib/applications/sync/plan";
 import { getWriteContentDb } from "@/lib/content-data";
+import {
+  lastAppliedRun,
+  listSyncStates,
+  type SyncSummary,
+} from "@/lib/content-store/application-sync";
 import {
   getApplication,
   listAllTransitions,
   listApplications,
+  listTerms,
   listTransitions,
   localToday,
   type ApplicationRow,
@@ -34,8 +41,23 @@ function toTransition(row: TransitionRow): Transition {
   return row as Transition;
 }
 
-export function loadApplications(status?: ApplicationStatus): Application[] {
-  return listApplications(getWriteContentDb(), { status }).map(toApplication);
+// term: null means the applications that have no term.
+export function loadApplications(
+  opts: { status?: ApplicationStatus; term?: string | null } = {},
+): Application[] {
+  return listApplications(getWriteContentDb(), opts).map(toApplication);
+}
+
+// Every term in use, in order, with how many applications have it.
+export function loadTerms(): { term: string; count: number }[] {
+  return listTerms(getWriteContentDb());
+}
+
+// A ?term= value: left out is every application (undefined), empty is the
+// ones with no term (null), anything else is that term as written.
+export function parseTermParam(raw: string | null | undefined): string | null | undefined {
+  if (raw === null || raw === undefined) return undefined;
+  return raw === "" ? null : raw;
 }
 
 export function loadApplication(id: number): ApplicationDetail | undefined {
@@ -49,18 +71,31 @@ export function loadAllTransitions(): Transition[] {
   return listAllTransitions(getWriteContentDb()).map(toTransition);
 }
 
+// What the admin page says about the Google Sheet sync: when it last ran,
+// its counts, and how many applications hold something the sheet doesn't
+// have yet. Null when no sync has ever run.
+export function loadSyncStatus(): { appliedAt: string; summary: SyncSummary; waiting: number } | null {
+  const db = getWriteContentDb();
+  const last = lastAppliedRun(db);
+  if (!last) return null;
+  return { ...last, waiting: countWaiting(listSyncStates(db)) };
+}
+
 export function parseApplicationId(raw: string): number | null {
   return /^[1-9]\d{0,8}$/.test(raw) ? Number(raw) : null;
 }
 
-// Everything the charts are built from. today is the server's local date.
-export function loadChartInputs(): {
+// Everything the charts are built from, for every application or for one
+// term (null: the ones with no term). today is the server's local date. The
+// status changes of applications outside the term are harmless: the charts
+// only look up the ones they were given.
+export function loadChartInputs(term?: string | null): {
   applications: Application[];
   transitions: Transition[];
   today: string;
 } {
   return {
-    applications: loadApplications(),
+    applications: loadApplications({ term }),
     transitions: loadAllTransitions(),
     today: localToday(getWriteContentDb()),
   };

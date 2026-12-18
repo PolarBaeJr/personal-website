@@ -9,7 +9,10 @@ import { saveApplicationAction } from "@/app/(owner)/admin/actions";
 import {
   APPLICATION_STATUSES,
   STATUS_LABELS,
+  WORK_MODES,
+  WORK_MODE_LABELS,
   type ApplicationStatus,
+  type WorkMode,
 } from "@/lib/applications/statuses";
 import type { ResumeType } from "@/lib/resume-types";
 
@@ -25,6 +28,11 @@ export type ApplicationDraft = {
   notes: string;
   resumeType: ResumeType | "";
   resumeVersion: string;
+  contact: string;
+  workMode: WorkMode | "";
+  payPackage: string;
+  appliedVia: string;
+  term: string;
 };
 
 type ResumeChoice = {
@@ -38,12 +46,19 @@ const STATUS_OPTIONS = APPLICATION_STATUSES.map((status) => ({
   label: STATUS_LABELS[status],
 }));
 
+const WORK_MODE_OPTIONS: { value: WorkMode | ""; label: string }[] = [
+  { value: "", label: "Not set" },
+  ...WORK_MODES.map((mode) => ({ value: mode, label: WORK_MODE_LABELS[mode] })),
+];
+
+// A saved job has no applied date, and an empty date means the day isn't
+// known.
 function required(draft: ApplicationDraft) {
   return {
     company: draft.company.trim(),
     role: draft.role.trim(),
     status: draft.status,
-    dateApplied: draft.dateApplied,
+    dateApplied: draft.status === "saved" ? null : draft.dateApplied || null,
   };
 }
 
@@ -59,6 +74,11 @@ function serializeCreate(draft: ApplicationDraft) {
     url: draft.url.trim() || undefined,
     location: draft.location.trim() || undefined,
     notes: draft.notes.trim() || undefined,
+    contact: draft.contact.trim() || undefined,
+    workMode: draft.workMode || undefined,
+    payPackage: draft.payPackage.trim() || undefined,
+    appliedVia: draft.appliedVia.trim() || undefined,
+    term: draft.term.trim() || undefined,
     resumeType: draft.resumeType || undefined,
     resumeVersion: resumeVersion(draft),
   };
@@ -72,6 +92,11 @@ function serializeEdit(draft: ApplicationDraft) {
     url: draft.url.trim() || null,
     location: draft.location.trim() || null,
     notes: draft.notes.trim() || null,
+    contact: draft.contact.trim() || null,
+    workMode: draft.workMode || null,
+    payPackage: draft.payPackage.trim() || null,
+    appliedVia: draft.appliedVia.trim() || null,
+    term: draft.term.trim() || null,
     resumeType: draft.resumeType || null,
     resumeVersion: draft.resumeType ? resumeVersion(draft) : null,
   };
@@ -117,6 +142,12 @@ export function ApplicationEditor({
   const savedStatus = (JSON.parse(form.state.savedJson) as { status: ApplicationStatus }).status;
   const statusChanged = mode === "edit" && data.status !== savedStatus;
   const versions = resumeVersions.find((choice) => choice.type === data.resumeType)?.versions ?? [];
+
+  // Leaving Saved means it was sent: start the applied date at today.
+  function pickStatus(status: ApplicationStatus) {
+    const sent = data.status === "saved" && status !== "saved" && !data.dateApplied;
+    setData({ ...data, status, dateApplied: sent ? today : data.dateApplied });
+  }
 
   function pickResume(resumeType: ResumeType | "") {
     const list = resumeVersions.find((choice) => choice.type === resumeType)?.versions ?? [];
@@ -168,6 +199,42 @@ export function ApplicationEditor({
             onChange={(location) => setData({ ...data, location })}
           />
         </div>
+        <div className="admin-field-row">
+          <Select
+            label="Work mode"
+            path="workMode"
+            value={data.workMode}
+            onChange={(workMode) => setData({ ...data, workMode })}
+            options={WORK_MODE_OPTIONS}
+          />
+          <TextField
+            label="Term"
+            path="term"
+            hint="Like 2027-01 Spring."
+            value={data.term}
+            onChange={(term) => setData({ ...data, term })}
+          />
+          <TextField
+            label="Pay package"
+            path="payPackage"
+            value={data.payPackage}
+            onChange={(payPackage) => setData({ ...data, payPackage })}
+          />
+        </div>
+        <div className="admin-field-row">
+          <TextField
+            label="Point of contact"
+            path="contact"
+            value={data.contact}
+            onChange={(contact) => setData({ ...data, contact })}
+          />
+          <TextField
+            label="Applied via"
+            path="appliedVia"
+            value={data.appliedVia}
+            onChange={(appliedVia) => setData({ ...data, appliedVia })}
+          />
+        </div>
       </section>
 
       <section className="admin-fieldset" aria-label="Progress">
@@ -181,16 +248,19 @@ export function ApplicationEditor({
                 : undefined
             }
             value={data.status}
-            onChange={(status) => setData({ ...data, status })}
+            onChange={pickStatus}
             options={STATUS_OPTIONS}
           />
-          <TextField
-            label="Date applied"
-            type="date"
-            path="dateApplied"
-            value={data.dateApplied}
-            onChange={(dateApplied) => setData({ ...data, dateApplied })}
-          />
+          {data.status !== "saved" && (
+            <TextField
+              label="Date applied"
+              type="date"
+              path="dateApplied"
+              hint="Leave empty if you don't know the day."
+              value={data.dateApplied}
+              onChange={(dateApplied) => setData({ ...data, dateApplied })}
+            />
+          )}
           <TextField
             label="Deadline"
             type="date"
@@ -200,6 +270,9 @@ export function ApplicationEditor({
             onChange={(deadline) => setData({ ...data, deadline })}
           />
         </div>
+        {data.status === "saved" && (
+          <p className="admin-hint">Saved jobs have no applied date yet.</p>
+        )}
         {statusChanged && (
           <div className="admin-field-row">
             <TextField

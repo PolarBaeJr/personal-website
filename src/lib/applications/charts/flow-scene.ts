@@ -1,7 +1,7 @@
 // The flow (Sankey) chart: one column per stage reached, then a last column
 // for where each application stands now. Pure, relative .ts imports only.
 import type { FlowModel, FlowNode } from "../stats.ts";
-import { emptyMessage, fitText, round } from "./scene.ts";
+import { emptyMessage, fitText, round, scopeSuffix } from "./scene.ts";
 import type { Scene, SceneItem, SceneSize, Tone } from "./scene.ts";
 
 const GAP = 18;
@@ -22,7 +22,7 @@ function ribbon(x0: number, x1: number, ys: number, yt: number, t: number): stri
   return `M${x0},${a} C${xm},${a} ${xm},${b} ${x1},${b} L${x1},${c} C${xm},${c} ${xm},${d} ${x0},${d} Z`;
 }
 
-export function flowScene(model: FlowModel, size: SceneSize): Scene {
+export function flowScene(model: FlowModel, size: SceneSize, scope?: string): Scene {
   const { width, height, compact } = size;
   const nodeW = compact ? 10 : 14;
   const gutter = compact ? 96 : 172;
@@ -41,13 +41,16 @@ export function flowScene(model: FlowModel, size: SceneSize): Scene {
       { kind: "path", d: ribbon(left + nodeW, lastX, TOP + 40, TOP + 110, 130), tone: "line", opacity: 0.5 },
       { kind: "rect", x: left, y: TOP + 40, w: nodeW, h: 200, tone: "line" },
       { kind: "rect", x: lastX, y: TOP + 110, w: nodeW, h: 130, tone: "line" },
-      ...emptyMessage(size),
+      ...emptyMessage(size, scope !== undefined),
     );
     return {
       width,
       height,
-      title: "Application flow",
-      desc: "No applications yet, so there is nothing to draw.",
+      title: `Application flow${scopeSuffix(scope)}`,
+      desc:
+        scope === undefined
+          ? "No applications yet, so there is nothing to draw."
+          : `No applications were sent for ${scope}, so there is nothing to draw.`,
       items,
       table,
     };
@@ -62,6 +65,9 @@ export function flowScene(model: FlowModel, size: SceneSize): Scene {
   const spacing = (lastX - left) / (columnCount - 1);
   // Pixels per application: as many as let the fullest column fit with its
   // gaps, capped so a handful of applications don't fill the whole height.
+  // Past about 400 applications this falls under 1, and the minimum sizes
+  // below then make a node's height disagree with where its ribbons sit.
+  // Nothing handles that yet.
   const k = Math.min(
     MAX_PER_APPLICATION,
     ...columns.map(
@@ -172,10 +178,10 @@ export function flowScene(model: FlowModel, size: SceneSize): Scene {
   return {
     width,
     height,
-    title: "Application flow",
+    title: `Application flow${scopeSuffix(scope)}`,
     desc: `How ${model.total} ${
       model.total === 1 ? "application" : "applications"
-    } moved through each stage, and where they stand now.`,
+    }${scope === undefined ? "" : ` for ${scope}`} moved through each stage, and where they stand now.`,
     items,
     table,
   };

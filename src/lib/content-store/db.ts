@@ -163,9 +163,10 @@ CREATE TABLE IF NOT EXISTS upload_link_failures (
 CREATE INDEX IF NOT EXISTS upload_link_failures_by_at ON upload_link_failures(at);
 `;
 
-// The private job-application tracker: one row per application and one per
-// status change. Statuses are checked in code (zod), not here, so adding one
-// needs no table rebuild. resume_type and resume_version point at a version
+// The private job-application tracker as it was first made (version 6):
+// one row per application and one per status change. APPLICATIONS_V7 below
+// rebuilds both tables, so this is no longer their shape. Statuses are
+// checked in code (zod), not here. resume_type and resume_version point at a version
 // in the résumé DB (another file, so no foreign key). Dates are
 // "YYYY-MM-DD"; created_at, updated_at and recorded_at are SQLite's (UTC).
 const APPLICATIONS_SCHEMA = `
@@ -201,6 +202,114 @@ CREATE INDEX IF NOT EXISTS application_transitions_by_app
   ON application_transitions(application_id, at, id);
 `;
 
+// Version 7 of the tracker: applications gain a contact, work mode, pay
+// package, where it was applied through and a term, plus what the Google
+// Sheet sync remembers (sheet_key, sheet_snapshot, sheet_synced_at).
+// date_applied may now be empty (a saved job, or a day nobody recorded) and
+// so may a status change's day (at), which means both tables are rebuilt.
+// The history is ordered by id from here on. The order of the statements
+// matters: this runs inside a transaction with foreign keys on, where
+// dropping applications while application_transitions still pointed at it
+// would delete the history (ON DELETE CASCADE). So the history is moved to
+// a plain holding table first. sqlite_sequence is carried over so that the
+// id of a deleted application is never given out again.
+const APPLICATIONS_V7 = `
+CREATE TABLE applications_v7 (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  company TEXT NOT NULL,
+  role TEXT NOT NULL,
+  status TEXT NOT NULL,
+  date_applied TEXT,
+  deadline TEXT,
+  url TEXT,
+  location TEXT,
+  notes TEXT,
+  resume_type TEXT,
+  resume_version INTEGER,
+  contact TEXT,
+  work_mode TEXT,
+  pay_package TEXT,
+  applied_via TEXT,
+  term TEXT,
+  sheet_key TEXT,
+  sheet_snapshot TEXT,
+  sheet_synced_at TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CHECK ((resume_type IS NULL) = (resume_version IS NULL))
+);
+INSERT INTO applications_v7
+  (id, company, role, status, date_applied, deadline, url, location, notes,
+   resume_type, resume_version, created_at, updated_at)
+  SELECT id, company, role, status, date_applied, deadline, url, location, notes,
+         resume_type, resume_version, created_at, updated_at
+  FROM applications ORDER BY id;
+
+CREATE TABLE application_transitions_hold AS
+  SELECT id, application_id, from_status, to_status, at, note, actor, recorded_at
+  FROM application_transitions;
+CREATE TABLE application_sequence_hold AS
+  SELECT name, seq FROM sqlite_sequence
+  WHERE name IN ('applications', 'application_transitions');
+DROP TABLE application_transitions;
+
+INSERT INTO sqlite_sequence (name, seq)
+  SELECT 'applications_v7', seq FROM application_sequence_hold
+  WHERE name = 'applications'
+    AND NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'applications_v7');
+UPDATE sqlite_sequence
+  SET seq = (SELECT seq FROM application_sequence_hold WHERE name = 'applications')
+  WHERE name = 'applications_v7'
+    AND seq < (SELECT seq FROM application_sequence_hold WHERE name = 'applications');
+
+DROP TABLE applications;
+ALTER TABLE applications_v7 RENAME TO applications;
+CREATE INDEX applications_by_status ON applications(status);
+CREATE INDEX applications_by_date ON applications(date_applied);
+CREATE INDEX applications_by_term ON applications(term);
+CREATE INDEX applications_by_sheet_key ON applications(sheet_key)
+  WHERE sheet_key IS NOT NULL;
+
+CREATE TABLE application_transitions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  application_id INTEGER NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+  from_status TEXT,
+  to_status TEXT NOT NULL,
+  at TEXT,
+  note TEXT NOT NULL DEFAULT '',
+  actor TEXT NOT NULL DEFAULT 'api',
+  recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+INSERT INTO application_transitions
+  (id, application_id, from_status, to_status, at, note, actor, recorded_at)
+  SELECT id, application_id, from_status, to_status, at, note, actor, recorded_at
+  FROM application_transitions_hold ORDER BY id;
+DROP TABLE application_transitions_hold;
+CREATE INDEX application_transitions_by_app
+  ON application_transitions(application_id, id);
+
+INSERT INTO sqlite_sequence (name, seq)
+  SELECT 'application_transitions', seq FROM application_sequence_hold
+  WHERE name = 'application_transitions'
+    AND NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'application_transitions');
+UPDATE sqlite_sequence
+  SET seq = (SELECT seq FROM application_sequence_hold WHERE name = 'application_transitions')
+  WHERE name = 'application_transitions'
+    AND seq < (SELECT seq FROM application_sequence_hold WHERE name = 'application_transitions');
+DROP TABLE application_sequence_hold;
+
+CREATE TABLE application_sync_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sync_id TEXT NOT NULL UNIQUE,
+  rows TEXT,
+  complete INTEGER NOT NULL DEFAULT 0,
+  summary TEXT,
+  actor TEXT NOT NULL DEFAULT 'api',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  applied_at TEXT
+);
+`;
+
 // MIGRATIONS[i] takes user_version i to i + 1.
 const MIGRATIONS = [
   SCHEMA,
@@ -209,6 +318,7 @@ const MIGRATIONS = [
   MEDIA_SCHEMA,
   UPLOAD_LINKS_SCHEMA,
   APPLICATIONS_SCHEMA,
+  APPLICATIONS_V7,
 ];
 
 function migrate(db: DatabaseSync) {

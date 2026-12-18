@@ -31,6 +31,11 @@ export default async function NewApplicationPage() {
           notes: "",
           resumeType: "",
           resumeVersion: "",
+          contact: "",
+          workMode: "",
+          payPackage: "",
+          appliedVia: "",
+          term: "",
         }}
         csrf={owner.csrf}
         today={now}

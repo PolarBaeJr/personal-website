@@ -75,6 +75,11 @@ export const FIELD_LABELS: Record<string, string> = {
   resumeVersion: "Résumé version",
   statusDate: "Date of this change",
   statusNote: "Note about this change",
+  contact: "Point of contact",
+  workMode: "Work mode",
+  payPackage: "Pay package",
+  appliedVia: "Applied via",
+  term: "Term",
 };
 
 export const SECTION_LABELS: Record<string, string> = {
@@ -139,6 +144,14 @@ const MESSAGES: [RegExp, string][] = [
     /^must not be after the next status change \((.+)\)$/,
     "This is later than the first status change in the history. Pick that day or an earlier one.",
   ],
+  [
+    /^must not be before the status change before it \((.+)\)$/,
+    "This is earlier than the status change before it. Pick that day or a later one.",
+  ],
+  [
+    /^a saved job has no applied date$/,
+    "Saved jobs have no applied date. Pick another status first.",
+  ],
   [/^only goes with a change of status$/, "This is only saved when the status changes."],
   [/^this résumé type has no version yet$/, "That résumé has no version yet. Pick another, or None."],
   [/^the \w+ résumé has no version \d+$/, "That résumé version doesn't exist. Pick another."],
@@ -163,5 +176,6 @@ export function actorLabel(actor: string): string {
   if (actor === "seed") return "Starting copy";
   if (actor === "api") return "API";
   if (actor === "claude-app") return "Claude (connected app)";
+  if (actor === "sheet") return "The Google Sheet";
   return actor;
 }

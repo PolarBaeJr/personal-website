@@ -6,8 +6,16 @@ import { APPLICATION_STATUSES } from "./statuses.ts";
 import type { ApplicationStatus } from "./statuses.ts";
 
 // The parts of an application and of a status change the charts need.
-export type StatApplication = { id: number; status: ApplicationStatus; dateApplied: string };
-export type StatTransition = { id: number; applicationId: number; to: ApplicationStatus; at: string };
+// Keep these this narrow: a chart must never be able to carry a contact,
+// pay or notes text. A saved job is not an application yet, so the charts
+// leave it out; "sent" below means every status but saved.
+export type StatApplication = { id: number; status: ApplicationStatus; dateApplied: string | null };
+export type StatTransition = {
+  id: number;
+  applicationId: number;
+  to: ApplicationStatus;
+  at: string | null;
+};
 
 export type FlowNode = {
   id: string;
@@ -55,14 +63,16 @@ function historyByApplication(transitions: StatTransition[]): Map<number, StatTr
     else byApp.set(t.applicationId, [t]);
   }
   for (const list of byApp.values()) {
-    list.sort((a, b) => a.at.localeCompare(b.at) || a.id - b.id);
+    list.sort((a, b) => a.id - b.id);
   }
   return byApp;
 }
 
 // Each application is one path: the stages it ever reached, in stage order
 // (so going back a stage can't make a loop), then where it stands now.
-export function buildFlow(apps: StatApplication[], transitions: StatTransition[]): FlowModel {
+// Saved jobs are left out; total is the number sent.
+export function buildFlow(all: StatApplication[], transitions: StatTransition[]): FlowModel {
+  const apps = all.filter((app) => app.status !== "saved");
   const byApp = historyByApplication(transitions);
   const values = new Map<string, number>();
   const linkValues = new Map<string, number>();
@@ -121,15 +131,24 @@ export type WeeklyModel = {
   max: number;
   // True when older weeks were left off.
   truncated: boolean;
+  // Sent applications with no applied date, which no week can count.
+  undated: number;
 };
 
 const MIN_WEEKS = 8;
-const MAX_WEEKS = 26;
+const MAX_WEEKS = 53;
 
 // Applications sent per week (Monday to Sunday), with empty weeks filled in.
+// Saved jobs are left out.
 export function buildWeekly(apps: StatApplication[], today: string): WeeklyModel {
   const counts = new Map<string, number>();
+  let undated = 0;
   for (const app of apps) {
+    if (app.status === "saved") continue;
+    if (app.dateApplied === null) {
+      undated++;
+      continue;
+    }
     const start = weekStart(app.dateApplied);
     counts.set(start, (counts.get(start) ?? 0) + 1);
   }
@@ -145,13 +164,16 @@ export function buildWeekly(apps: StatApplication[], today: string): WeeklyModel
     const start = addDays(last, -7 * i);
     weeks.push({ start, count: counts.get(start) ?? 0 });
   }
-  return { weeks, max: Math.max(0, ...weeks.map((week) => week.count)), truncated };
+  return { weeks, max: Math.max(0, ...weeks.map((week) => week.count)), truncated, undated };
 }
 
 export type Rate = { count: number; total: number; percent: number | null };
 
 export type StatusModel = {
+  // Applications sent; the rates are out of this.
   total: number;
+  // Jobs saved but not applied for yet.
+  saved: number;
   counts: Record<ApplicationStatus, number>;
   rates: { response: Rate; interview: Rate; offer: Rate };
 };
@@ -171,8 +193,8 @@ function rate(count: number, total: number): Rate {
   return { count, total, percent: total === 0 ? null : Math.round((count / total) * 100) };
 }
 
-// Counts by current status; the rates count every application that was ever
-// at one of the statuses, whatever happened next.
+// Counts by current status; the rates count every sent application that was
+// ever at one of the statuses, whatever happened next.
 export function buildStatus(apps: StatApplication[], transitions: StatTransition[]): StatusModel {
   const byApp = historyByApplication(transitions);
   const counts = Object.fromEntries(
@@ -183,15 +205,17 @@ export function buildStatus(apps: StatApplication[], transitions: StatTransition
   let offer = 0;
   for (const app of apps) {
     counts[app.status]++;
+    if (app.status === "saved") continue;
     const ever = new Set<ApplicationStatus>([app.status]);
     for (const t of byApp.get(app.id) ?? []) ever.add(t.to);
     if (RESPONSE.some((status) => ever.has(status))) response++;
     if (INTERVIEW.some((status) => ever.has(status))) interview++;
     if (OFFER.some((status) => ever.has(status))) offer++;
   }
-  const total = apps.length;
+  const total = apps.length - counts.saved;
   return {
     total,
+    saved: counts.saved,
     counts,
     rates: {
       response: rate(response, total),
@@ -202,7 +226,11 @@ export function buildStatus(apps: StatApplication[], transitions: StatTransition
 }
 
 export type Summary = {
+  // Everything in the tracker, then how many were sent and how many are
+  // only saved. The rates are out of the ones sent.
   total: number;
+  sent: number;
+  saved: number;
   byStatus: Record<ApplicationStatus, number>;
   responseRate: Rate;
   interviewRate: Rate;
@@ -210,9 +238,11 @@ export type Summary = {
 };
 
 export function summarize(apps: StatApplication[], transitions: StatTransition[]): Summary {
-  const { total, counts, rates } = buildStatus(apps, transitions);
+  const { total, saved, counts, rates } = buildStatus(apps, transitions);
   return {
-    total,
+    total: apps.length,
+    sent: total,
+    saved,
     byStatus: counts,
     responseRate: rates.response,
     interviewRate: rates.interview,

@@ -3,11 +3,12 @@ import { PALETTES } from "@/lib/applications/charts/palette";
 import { renderChartPng } from "@/lib/applications/charts/png";
 import { WIDE } from "@/lib/applications/charts/scene";
 import { sceneToSvg } from "@/lib/applications/charts/svg-string";
-import { loadChartInputs } from "@/lib/applications/data";
+import { loadChartInputs, parseTermParam } from "@/lib/applications/data";
 import { authorize, json, logError } from "@/lib/resume-api";
 
 // One chart of the application tracker: ?chart=flow|weekly|status,
-// ?theme=light|dark, and ?format=png (the picture) or json (its numbers).
+// ?theme=light|dark, ?format=png (the picture) or json (its numbers), and
+// ?term= to cover one term only (empty: the applications with no term).
 export async function GET(req: Request) {
   const denied = authorize(req);
   if (denied) return denied;
@@ -19,7 +20,12 @@ export async function GET(req: Request) {
   if (theme !== "light" && theme !== "dark") return json({ error: "unknown_theme" }, 400);
   if (format !== "png" && format !== "json") return json({ error: "unknown_format" }, 400);
   try {
-    const { data, scene } = buildChart(chart, loadChartInputs());
+    const term = parseTermParam(query.get("term"));
+    const { data, scene } = buildChart(
+      chart,
+      loadChartInputs(term),
+      term === undefined ? undefined : (term ?? "no term"),
+    );
     const wide = scene(WIDE);
     if (format === "json") {
       return json({ chart, title: wide.title, table: wide.table, data });

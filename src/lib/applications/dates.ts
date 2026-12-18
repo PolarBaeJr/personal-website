@@ -61,3 +61,42 @@ export function shortLabel(ymd: string): string {
   const [, month, day] = ymd.split("-").map(Number);
   return `${MONTHS[month - 1]} ${day}`;
 }
+
+const MONTH_NAMES = [
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
+];
+
+// A date as the Google Sheet shows it ("May 18, 2026", with a full or
+// three-letter month and an optional comma) or as YYYY-MM-DD, to
+// YYYY-MM-DD. Null for anything else: dates with slashes are refused
+// because nothing says which number is the month.
+export function parseSheetDate(text: string): string | null {
+  const value = text.trim();
+  if (isValidYmd(value)) return value;
+  const match = /^([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})$/.exec(value);
+  if (!match) return null;
+  const name = match[1].toLowerCase();
+  const month = MONTH_NAMES.findIndex(
+    (full) => full === name || full.slice(0, 3) === name || (name === "sept" && full === "september"),
+  );
+  if (month < 0) return null;
+  const ymd = `${match[3]}-${String(month + 1).padStart(2, "0")}-${match[2].padStart(2, "0")}`;
+  return isValidYmd(ymd) ? ymd : null;
+}
+
+// "2026-05-18" to "May 18, 2026", the way the sheet shows its dates.
+export function formatSheetDate(ymd: string): string {
+  const [year, month, day] = ymd.split("-").map(Number);
+  return `${MONTHS[month - 1]} ${day}, ${year}`;
+}

@@ -3488,7 +3488,19 @@
     font-weight: 600;
   }
 
-  /* Applications: the status filter and the tags on each row. */
+  /* Applications: the note about the Google Sheet sync, then the status
+     filter and the tags on each row. */
+  .app-sync {
+    padding: var(--space-4);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+
+  .app-sync h2 {
+    font-size: 1.125rem;
+  }
+
   .app-filter {
     display: flex;
     flex-wrap: wrap;

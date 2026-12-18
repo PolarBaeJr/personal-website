@@ -51,9 +51,14 @@ export function fitText(text: string, maxWidth: number, size: number): string {
   return `${text.slice(0, max - 1).trimEnd()}…`;
 }
 
+// " (2027-01 Spring)" after a chart's title when it covers one term only.
+export function scopeSuffix(scope: string | undefined): string {
+  return scope === undefined ? "" : ` (${scope})`;
+}
+
 // The message every chart shows over its placeholder shapes when there is
-// nothing to draw yet.
-export function emptyMessage(size: SceneSize): SceneItem[] {
+// nothing to draw yet. scoped: the chart covers one term only.
+export function emptyMessage(size: SceneSize, scoped = false): SceneItem[] {
   const cx = size.width / 2;
   const cy = size.height / 2;
   const w = Math.min(size.width - 24, 300);
@@ -63,7 +68,7 @@ export function emptyMessage(size: SceneSize): SceneItem[] {
       kind: "text",
       x: cx,
       y: cy - 6,
-      text: "No applications yet",
+      text: scoped ? "Nothing to show for this term" : "No applications yet",
       size: 18,
       weight: 600,
       anchor: "middle",
@@ -73,7 +78,7 @@ export function emptyMessage(size: SceneSize): SceneItem[] {
       kind: "text",
       x: cx,
       y: cy + 18,
-      text: "Add one, or ask Claude to log it.",
+      text: scoped ? "Pick another term, or All." : "Add one, or ask Claude to log it.",
       size: 13,
       anchor: "middle",
       tone: "muted",

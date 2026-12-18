@@ -21,18 +21,21 @@ export type ChartInputs = {
 };
 
 // The model (the raw numbers) and a function that lays it out at a size.
+// scope names the term the applications were narrowed to, if any; it goes
+// in the title and the description.
 export function buildChart(
   chart: ChartName,
   { applications, transitions, today }: ChartInputs,
+  scope?: string,
 ): { data: unknown; scene: (size: SceneSize) => Scene } {
   if (chart === "weekly") {
     const model = buildWeekly(applications, today);
-    return { data: model, scene: (size) => weeklyScene(model, size) };
+    return { data: model, scene: (size) => weeklyScene(model, size, scope) };
   }
   if (chart === "status") {
     const model = buildStatus(applications, transitions);
-    return { data: model, scene: (size) => statusScene(model, size) };
+    return { data: model, scene: (size) => statusScene(model, size, scope) };
   }
   const model = buildFlow(applications, transitions);
-  return { data: model, scene: (size) => flowScene(model, size) };
+  return { data: model, scene: (size) => flowScene(model, size, scope) };
 }

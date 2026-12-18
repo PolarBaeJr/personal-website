@@ -61,28 +61,46 @@ export function createApplication(data: unknown, actor: string): WriteResult<App
     resume = found;
   }
   const db = getWriteContentDb();
-  const dateApplied = input.dateApplied ?? localToday(db);
+  const status = input.status ?? "applied";
+  // A saved job has no applied date, and its first entry is the day it was
+  // saved. Otherwise the date is today unless one is given; null means the
+  // day isn't known, and then the first entry has no day either.
+  const dateApplied =
+    status === "saved"
+      ? null
+      : input.dateApplied === undefined
+        ? localToday(db)
+        : input.dateApplied;
   const id = insertApplication(
     db,
     {
       company: input.company,
       role: input.role,
-      status: input.status ?? "applied",
+      status,
       dateApplied,
       deadline: input.deadline ?? null,
       url: input.url ?? null,
       location: input.location ?? null,
       notes: input.notes ?? null,
+      contact: input.contact ?? null,
+      workMode: input.workMode ?? null,
+      payPackage: input.payPackage ?? null,
+      appliedVia: input.appliedVia ?? null,
+      term: input.term ?? null,
       ...resume,
     },
-    { at: dateApplied, note: input.statusNote ?? "", actor },
+    {
+      at: status === "saved" ? localToday(db) : dateApplied,
+      note: input.statusNote ?? "",
+      actor,
+    },
   );
   return saved(id);
 }
 
 // Changes only the keys in the patch. A different status appends a history
-// entry; the history is never rewritten, apart from the first entry's date
-// following dateApplied.
+// entry; the history is never rewritten, apart from the day of the entry
+// where the application was sent, which follows dateApplied.
 export function updateApplication(
   id: number,
   patch: unknown,
@@ -104,6 +122,11 @@ export function updateApplication(
   if (input.url !== undefined) fields.url = input.url;
   if (input.location !== undefined) fields.location = input.location;
   if (input.notes !== undefined) fields.notes = input.notes;
+  if (input.contact !== undefined) fields.contact = input.contact;
+  if (input.workMode !== undefined) fields.workMode = input.workMode;
+  if (input.payPackage !== undefined) fields.payPackage = input.payPackage;
+  if (input.appliedVia !== undefined) fields.appliedVia = input.appliedVia;
+  if (input.term !== undefined) fields.term = input.term;
 
   // The résumé type and version are set, or cleared, together.
   const { resumeType, resumeVersion } = input;
@@ -125,34 +148,73 @@ export function updateApplication(
     }
   }
 
-  // Moving the applied date moves the first history entry with it, but not
-  // past the entry after it.
-  let firstAt: string | undefined;
-  if (input.dateApplied !== undefined && input.dateApplied !== current.dateApplied) {
-    const second = history[1];
-    if (second && input.dateApplied > second.at) {
-      issues.push({
-        path: "dateApplied",
-        message: `must not be after the next status change (${second.at})`,
-      });
+  const finalStatus = input.status ?? current.status;
+  const statusChanges = finalStatus !== current.status;
+  const leavingSaved = current.status === "saved" && statusChanges;
+  let moveAt: { transitionId: number; at: string | null } | undefined;
+  // The day of the new history entry, when a day was given for it.
+  let changeAt = input.statusDate;
+
+  if (finalStatus === "saved") {
+    if (input.dateApplied != null) {
+      issues.push({ path: "dateApplied", message: "a saved job has no applied date" });
     }
-    fields.dateApplied = input.dateApplied;
-    firstAt = input.dateApplied;
+    if (current.dateApplied !== null) fields.dateApplied = null;
+  } else if (leavingSaved) {
+    // The new entry is the one where the application was sent.
+    if (input.dateApplied === undefined) {
+      fields.dateApplied = input.statusDate ?? localToday(db);
+    } else {
+      fields.dateApplied = input.dateApplied;
+      changeAt ??= input.dateApplied ?? undefined;
+    }
+  } else if (input.dateApplied !== undefined && input.dateApplied !== current.dateApplied) {
+    // Moving the applied date moves the day of the entry where the
+    // application was sent, but not past the entries around it.
+    const index = history.findIndex((entry) => entry.to !== "saved");
+    const date = input.dateApplied;
+    if (index >= 0 && date !== null) {
+      const before = history
+        .slice(0, index)
+        .reduce<string | null>((max, e) => (e.at !== null && (max === null || e.at > max) ? e.at : max), null);
+      const after = history
+        .slice(index + 1)
+        .reduce<string | null>((min, e) => (e.at !== null && (min === null || e.at < min) ? e.at : min), null);
+      if (before !== null && date < before) {
+        issues.push({
+          path: "dateApplied",
+          message: `must not be before the status change before it (${before})`,
+        });
+      }
+      if (after !== null && date > after) {
+        issues.push({
+          path: "dateApplied",
+          message: `must not be after the next status change (${after})`,
+        });
+      }
+    }
+    fields.dateApplied = date;
+    if (index >= 0) moveAt = { transitionId: history[index].id, at: date };
   }
 
-  let transition: { from: string; to: string; at: string; note: string; actor: string } | undefined;
-  if (input.status !== undefined && input.status !== current.status) {
-    const at = input.statusDate ?? localToday(db);
-    const previous =
-      history.length === 1 && firstAt !== undefined ? firstAt : history[history.length - 1]?.at;
-    if (previous !== undefined && at < previous) {
+  let transition:
+    | { from: string; to: string; at: string | null; note: string; actor: string }
+    | undefined;
+  if (statusChanges) {
+    const at = changeAt ?? localToday(db);
+    // Entries without a day don't hold a later one back.
+    const previous = history.reduce<string | null>((max, entry) => {
+      const day = moveAt && entry.id === moveAt.transitionId ? moveAt.at : entry.at;
+      return day !== null && (max === null || day > max) ? day : max;
+    }, null);
+    if (previous !== null && at < previous) {
       issues.push({
         path: "statusDate",
         message: `must not be before the previous status change (${previous})`,
       });
     }
-    fields.status = input.status;
-    transition = { from: current.status, to: input.status, at, note: input.statusNote ?? "", actor };
+    fields.status = finalStatus;
+    transition = { from: current.status, to: finalStatus, at, note: input.statusNote ?? "", actor };
   } else if (input.statusDate !== undefined) {
     issues.push({ path: "statusDate", message: "only goes with a change of status" });
   } else if (input.statusNote !== undefined) {
@@ -160,7 +222,7 @@ export function updateApplication(
   }
 
   if (issues.length > 0) return invalid(issues);
-  if (!updateApplicationRow(db, id, fields, { transition, firstAt })) {
+  if (!updateApplicationRow(db, id, fields, { transition, moveAt })) {
     return fail(404, "application_not_found");
   }
   return saved(id);

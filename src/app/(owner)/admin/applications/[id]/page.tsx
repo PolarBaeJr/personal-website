@@ -50,7 +50,7 @@ export default async function EditApplicationPage({
           company: application.company,
           role: application.role,
           status: application.status,
-          dateApplied: application.dateApplied,
+          dateApplied: application.dateApplied ?? "",
           deadline: application.deadline ?? "",
           url: application.url ?? "",
           location: application.location ?? "",
@@ -58,6 +58,11 @@ export default async function EditApplicationPage({
           resumeType: application.resumeType ?? "",
           resumeVersion:
             application.resumeVersion === null ? "" : String(application.resumeVersion),
+          contact: application.contact ?? "",
+          workMode: application.workMode ?? "",
+          payPackage: application.payPackage ?? "",
+          appliedVia: application.appliedVia ?? "",
+          term: application.term ?? "",
         }}
         csrf={owner.csrf}
         today={today()}
@@ -72,10 +77,12 @@ export default async function EditApplicationPage({
                 <span className="admin-table-title">
                   {t.from === null
                     ? `Started at ${STATUS_LABELS[t.to]}`
-                    : `${STATUS_LABELS[t.from]} to ${STATUS_LABELS[t.to]}`}
+                    : t.from === t.to
+                      ? `${STATUS_LABELS[t.to]}: update`
+                      : `${STATUS_LABELS[t.from]} to ${STATUS_LABELS[t.to]}`}
                 </span>
                 <span className="admin-table-meta">
-                  {t.at}, by {actorLabel(t.actor)}
+                  {t.at ?? "Day not recorded"}, by {actorLabel(t.actor)}
                 </span>
                 {t.note && <span>{t.note}</span>}
               </div>
