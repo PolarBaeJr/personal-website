@@ -71,6 +71,10 @@ jobs:
       - name: Journal scenarios
         run: npm run journal:check --if-present
 
+      - name: Application checks
+        # The tracker's date maths, chart layouts and Google Sheet sync.
+        run: npm run applications:check
+
       - name: Cloudflare Worker tests
         run: node --test workers/cloudflare-error-page/worker.test.mjs
 
