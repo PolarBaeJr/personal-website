@@ -8,14 +8,16 @@ const isDev = process.env.NODE_ENV === "development";
 // Next's inline flight scripts and the inline theme script rule out a nonce
 // or hash policy with prerendered shells, so script-src keeps
 // 'unsafe-inline'. form-action lists where the OAuth consent form may
-// redirect: the Claude callbacks and loopback clients.
+// redirect: the Claude callbacks and loopback clients. Cloudflare injects
+// its Web Analytics beacon at the edge: the script loads from
+// static.cloudflareinsights.com and reports to cloudflareinsights.com.
 const documentCsp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self'",
-  `connect-src 'self'${isDev ? " ws://localhost:* ws://127.0.0.1:*" : ""}`,
+  `connect-src 'self' https://cloudflareinsights.com${isDev ? " ws://localhost:* ws://127.0.0.1:*" : ""}`,
   "frame-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
