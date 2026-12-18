@@ -7,7 +7,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { registerTools } from "../../src/lib/mcp/tools.ts";
 import { call } from "./api.ts";
 
-const server = new McpServer({ name: "resume", version: "1.2.0" });
+const server = new McpServer({ name: "resume", version: "1.3.0" });
 registerTools(server, { call, pdf: "file", localFiles: true });
 
 await server.connect(new StdioServerTransport());

@@ -66,10 +66,11 @@ const SECTION_GUIDE = `Sections and their shapes (objects are strict: unknown ke
 - socials: { rows: [{ label, href, icon: "globe" | "document" | "linkedin" | "github" | "mail" | "shuttlecock" | "folder", quick? (also a small icon under the name), copy? (text with a copy button), hidden? } or { include: "emails" } (one row per site email)] } (the /socials page, top to bottom).
 Every href is "/..." (on site) or "https://...". Image src is "/media/<sha256>.webp" (from upload_image) or "/hobbies/<file>"; alt is required; copy width and height from upload_image. Never put the private phone number or address in any section.`;
 
-// The same list as src/lib/applications/statuses.ts (not imported: that
+// The same lists as src/lib/applications/statuses.ts (not imported: that
 // folder isn't marked as an ES module for node).
 const applicationStatus = z
   .enum([
+    "saved",
     "applied",
     "assessment",
     "screen",
@@ -81,6 +82,8 @@ const applicationStatus = z
     "ghosted",
   ])
   .describe("Application status");
+
+const workMode = z.enum(["in_person", "hybrid", "remote"]).describe("Where the work is done");
 
 const applicationId = z.number().int().positive().describe("Application id from list_applications");
 
@@ -96,11 +99,23 @@ function clearable<T extends z.ZodType>(field: T) {
   return field.description ? outer.describe(field.description) : outer;
 }
 
-const APPLICATION_GUIDE = `The application tracker is private: nothing in it is ever shown on the site. An application is { id, company, role, status, dateApplied, deadline, url (the job posting), location, notes, resumeType, resumeVersion (the résumé version that was sent) } plus history, its status changes oldest first, each { from, to, at (the day it happened), note, actor }.
-Statuses: applied, assessment (an online assessment), screen (a phone or recruiter screen), interview, offer, accepted, rejected, withdrawn, ghosted.
-History rules: creating an application records its first entry on date_applied. Changing status adds an entry dated status_date (today on the server if left out), which must not be before the previous entry. History is never edited or removed, so to correct a wrong status, set the right one. Sending the status it already has adds nothing.
+const APPLICATION_GUIDE = `The application tracker is private: nothing in it is ever shown on the site. An application is { id, company, role, status, dateApplied, deadline (the closing date), url (the job posting), location, notes, contact (the point of contact), workMode (in_person, hybrid or remote), payPackage, appliedVia, term (as written, like "2027-01 Spring"), resumeType, resumeVersion (the résumé version that was sent) } plus history, its status changes oldest first, each { from, to, at (the day it happened, or null when nobody recorded the day), note, actor }.
+Statuses: saved (a job noted down but not applied for yet), applied, assessment (an online assessment), screen (a phone or recruiter screen), interview, offer, accepted, rejected, withdrawn, ghosted. A saved job has no dateApplied, and the charts and rates leave saved jobs out. dateApplied can also be null on a sent application: the day isn't known.
+History rules: creating an application records its first entry on date_applied. Changing status adds an entry dated status_date (today on the server if left out), which must not be before the latest dated entry. Moving a saved job to another status sets date_applied to that day unless one is given. History is never edited or removed, so to correct a wrong status, set the right one. Sending the status it already has adds nothing.
 resume_type alone links that type's current version; add resume_version for an earlier one.
-Tool inputs use snake_case, but validation errors name fields in camelCase (date_applied is dateApplied, status_date is statusDate, resume_type is resumeType, and so on).`;
+The owner's Google Sheet is the master copy of the tracker and sync_applications keeps the two in step: if the same thing changed in both places, the sheet wins. A change made with these tools only reaches the sheet at the next sync.
+Tool inputs use snake_case, but validation errors name fields in camelCase (date_applied is dateApplied, status_date is statusDate, work_mode is workMode, pay_package is payPackage, applied_via is appliedVia, resume_type is resumeType, and so on).`;
+
+const SYNC_GUIDE = `Sync the job-application tracker with the owner's Google Sheet, both ways. This tool can't open the sheet itself: you read the sheet with the Google Sheets connector, pass its rows here, and write back the cells it returns. It never deletes an application or a row. Follow these steps in order:
+1. Read the whole tab from row 5 down, every column and every row (range "Sheet1!A5:ZZ"). Row 5 holds the column headers; send it as it is.
+2. Call this tool with every row that has anything in it, including header row 5: { row: its real row number on the sheet, cells: its cells from column A, exactly as read }. Do not tidy, reorder, translate or leave out anything. For a large sheet send about 40 rows per call with more: true, passing as sync_id the syncId the first call returns, and leave more off on the last call.
+3. That last call is a dry run: it changes nothing and returns the plan and its syncId. Show the owner the counts, and everything in conflicts, problems, warnings, needsReview, missingFromSheet and deletedOnSite.
+4. When the owner agrees, call again with only { sync_id: that syncId, dry_run: false }. If time has passed or the sheet may have changed since step 1, read it again and redo the dry run first.
+5. The real run returns sheetUpdates. Write every range in it to the sheet at once, with the value input option USER_ENTERED, changing nothing. A dry run never returns cells to write.
+6. Read the sheet again and run a new dry run. It should report nothing to do; if its counts.sheetCells is above 0, a write did not land: apply that dry run and write its sheetUpdates again.
+How it decides: a row is matched to its application by the Site ID column (the sync adds Status and Site ID columns after the last header and fills them in; the owner must not edit Site ID). For each field, whichever side changed since the last sync wins; if both changed, the sheet wins and the clash is listed in conflicts. The status comes from the Status column together with Applied?, the two interview rounds' Selected? columns and Offer?; the round and Offer? columns are only ever read, never written. Rows without a company or job title are skipped and listed in problems. A row whose application was deleted on the site is listed in deletedOnSite and is not added back; an application whose row has gone from the sheet is listed in missingFromSheet and is not deleted. Dates on the sheet must look like "May 18, 2026".
+Never guess a status from the notes. needsReview lists rows whose notes hint at an outcome: ask the owner, and only when they agree put the status in that row's Status cell and sync again.
+The answer is { syncId, dryRun, sheet: { tab, headerRow, columns, missingColumns, ignoredColumns }, counts, statusTotals, changes, conflicts, problems, warnings, needsReview, missingFromSheet, deletedOnSite, sheetUpdates: [{ range, values }], valueInput, next }, or { syncId, staged, next } for a call with more: true. next says what to do now.`;
 
 const POST_GUIDE =
   "A post is { title (<=200 chars), date (YYYY-MM-DD), summary (<=500 chars, shown on /blog), body (markdown; raw HTML is shown as text), draft? (drafts are not shown publicly) }.";
@@ -655,6 +670,11 @@ export function registerTools(server: McpServer, { call, pdf, localFiles }: Tool
     url: z.url().max(2000).describe("Link to the job posting (http or https)"),
     location: z.string().min(1).max(200),
     notes: z.string().min(1).max(10000),
+    contact: z.string().min(1).max(300).describe("Point of contact at the company"),
+    work_mode: workMode,
+    pay_package: z.string().min(1).max(500).describe("Pay as written, like $28 an hour"),
+    applied_via: z.string().min(1).max(200).describe("Where it was applied through"),
+    term: z.string().min(1).max(100).describe('Term as the owner writes it, like "2027-01 Spring"'),
     resume_type: type.describe("Résumé type that was sent"),
     resume_version: z
       .number()
@@ -666,12 +686,24 @@ export function registerTools(server: McpServer, { call, pdf, localFiles }: Tool
   server.registerTool(
     "list_applications",
     {
-      description: `List job applications, newest first, optionally only those with one status. Also returns a summary of all of them: counts by status and the response, interview and offer rates.\n\n${APPLICATION_GUIDE}`,
-      inputSchema: { status: applicationStatus.optional() },
+      description: `List job applications, newest first, optionally only those with one status or one term. Also returns terms (every term in use) and a summary of all of them, or of the term when one is given: how many there are, how many were sent and how many are only saved, counts by status, and the response, interview and offer rates out of the ones sent.\n\n${APPLICATION_GUIDE}`,
+      inputSchema: {
+        status: applicationStatus.optional(),
+        term: z
+          .string()
+          .max(100)
+          .optional()
+          .describe('Only this term, exactly as written; "" for applications with no term'),
+      },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    ({ status }) =>
-      guarded(() => getJson(`/api/applications${status ? `?status=${status}` : ""}`)),
+    ({ status, term }) => {
+      const query = new URLSearchParams();
+      if (status !== undefined) query.set("status", status);
+      if (term !== undefined) query.set("term", term);
+      const text = query.toString();
+      return guarded(() => getJson(`/api/applications${text ? `?${text}` : ""}`));
+    },
   );
 
   server.registerTool(
@@ -687,23 +719,37 @@ export function registerTools(server: McpServer, { call, pdf, localFiles }: Tool
   server.registerTool(
     "create_application",
     {
-      description: `Log a new job application. status defaults to applied and date_applied to today on the server.\n\n${APPLICATION_GUIDE}`,
+      description: `Log a new job application. status defaults to applied and date_applied to today on the server; date_applied: null means the day isn't known, and a saved job takes no date_applied. Run sync_applications afterwards so the sheet gets the change.\n\n${APPLICATION_GUIDE}`,
       inputSchema: {
         company: z.string().min(1).max(200),
         role: z.string().min(1).max(200).describe("Job title"),
         status: applicationStatus.optional(),
-        date_applied: ymd.optional(),
+        date_applied: clearable(ymd.describe("The day it was sent, YYYY-MM-DD; null if not known")),
         deadline: applicationFields.deadline.optional(),
         url: applicationFields.url.optional(),
         location: applicationFields.location.optional(),
         notes: applicationFields.notes.optional(),
+        contact: applicationFields.contact.optional(),
+        work_mode: applicationFields.work_mode.optional(),
+        pay_package: applicationFields.pay_package.optional(),
+        applied_via: applicationFields.applied_via.optional(),
+        term: applicationFields.term.optional(),
         resume_type: applicationFields.resume_type.optional(),
         resume_version: applicationFields.resume_version.optional(),
         status_note: z.string().max(500).optional().describe("Note on the first history entry"),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
-    ({ date_applied, resume_type, resume_version, status_note, ...rest }) =>
+    ({
+      date_applied,
+      resume_type,
+      resume_version,
+      status_note,
+      work_mode,
+      pay_package,
+      applied_via,
+      ...rest
+    }) =>
       guarded(() =>
         send(
           "/api/applications",
@@ -711,6 +757,9 @@ export function registerTools(server: McpServer, { call, pdf, localFiles }: Tool
           {
             ...rest,
             dateApplied: date_applied,
+            workMode: work_mode,
+            payPackage: pay_package,
+            appliedVia: applied_via,
             resumeType: resume_type,
             resumeVersion: resume_version,
             statusNote: status_note,
@@ -723,7 +772,7 @@ export function registerTools(server: McpServer, { call, pdf, localFiles }: Tool
   server.registerTool(
     "update_application",
     {
-      description: `Change a job application. Only send what changes; everything else stays as it is. A new status adds a history entry dated status_date (today on the server if omitted) with status_note. null clears an optional field (deadline, url, location, notes, resume_type, resume_version).\n\n${APPLICATION_GUIDE}`,
+      description: `Change a job application. Only send what changes; everything else stays as it is. A new status adds a history entry dated status_date (today on the server if omitted) with status_note. null clears an optional field (date_applied, deadline, url, location, notes, contact, work_mode, pay_package, applied_via, term, resume_type, resume_version). Run sync_applications afterwards so the sheet gets the change.\n\n${APPLICATION_GUIDE}`,
       inputSchema: {
         id: applicationId,
         company: z.string().min(1).max(200).optional(),
@@ -735,11 +784,16 @@ export function registerTools(server: McpServer, { call, pdf, localFiles }: Tool
           .max(500)
           .optional()
           .describe("Note on the new history entry; only with status"),
-        date_applied: ymd.optional(),
+        date_applied: clearable(ymd.describe("The day it was sent, YYYY-MM-DD; null if not known")),
         deadline: clearable(applicationFields.deadline),
         url: clearable(applicationFields.url),
         location: clearable(applicationFields.location),
         notes: clearable(applicationFields.notes),
+        contact: clearable(applicationFields.contact),
+        work_mode: clearable(applicationFields.work_mode),
+        pay_package: clearable(applicationFields.pay_package),
+        applied_via: clearable(applicationFields.applied_via),
+        term: clearable(applicationFields.term),
         resume_type: clearable(applicationFields.resume_type),
         resume_version: clearable(applicationFields.resume_version),
       },
@@ -750,13 +804,27 @@ export function registerTools(server: McpServer, { call, pdf, localFiles }: Tool
         openWorldHint: false,
       },
     },
-    ({ id, status_date, status_note, date_applied, resume_type, resume_version, ...rest }) =>
+    ({
+      id,
+      status_date,
+      status_note,
+      date_applied,
+      resume_type,
+      resume_version,
+      work_mode,
+      pay_package,
+      applied_via,
+      ...rest
+    }) =>
       guarded(() =>
         send(
           `/api/applications/${id}`,
           "PATCH",
           {
             ...rest,
+            workMode: work_mode,
+            payPackage: pay_package,
+            appliedVia: applied_via,
             statusDate: status_date,
             statusNote: status_note,
             dateApplied: date_applied,
@@ -772,7 +840,7 @@ export function registerTools(server: McpServer, { call, pdf, localFiles }: Tool
     "delete_application",
     {
       description:
-        "Delete a job application for good, with its status history. This can't be undone, so only do it when the user asks to remove one; to record an outcome, use update_application with a status instead.",
+        "Delete a job application for good, with its status history. This can't be undone, so only do it when the user asks to remove one; to record an outcome, use update_application with a status instead. If its row is still on the Google Sheet it is reported at the next sync (deletedOnSite), not added back; remove the row from the sheet too.",
       inputSchema: { id: applicationId },
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
@@ -788,17 +856,24 @@ export function registerTools(server: McpServer, { call, pdf, localFiles }: Tool
     "get_application_chart",
     {
       description:
-        "Get a chart of the job applications as a picture (PNG) together with its numbers. flow: how applications moved from applied through each stage to where they stand now. weekly: applications sent per week. status: how many are at each status, with the response, interview and offer rates." +
+        "Get a chart of the job applications as a picture (PNG) together with its numbers. flow: how applications moved from applied through each stage to where they stand now. weekly: applications sent per week. status: how many are at each status, with the response, interview and offer rates. Saved jobs are not applications yet, so the charts leave them out. term narrows it to one term." +
         (pdf === "file" ? " The picture is also written to a temp file; its path is in the result." : ""),
       inputSchema: {
         chart: z.enum(["flow", "weekly", "status"]).default("flow").describe("Which chart"),
         theme: z.enum(["light", "dark"]).default("light").describe("Colours of the picture"),
+        term: z
+          .string()
+          .max(100)
+          .optional()
+          .describe('Only this term, exactly as written; "" for applications with no term'),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    ({ chart, theme }) =>
+    ({ chart, theme, term }) =>
       guarded(async () => {
-        const route = `/api/applications/chart?chart=${chart}&theme=${theme}`;
+        const query = new URLSearchParams({ chart, theme });
+        if (term !== undefined) query.set("term", term);
+        const route = `/api/applications/chart?${query.toString()}`;
         const [numbers, picture] = await Promise.all([
           call(`${route}&format=json`),
           call(`${route}&format=png`),
@@ -823,5 +898,56 @@ export function registerTools(server: McpServer, { call, pdf, localFiles }: Tool
           ],
         };
       }),
+  );
+
+  server.registerTool(
+    "sync_applications",
+    {
+      description: SYNC_GUIDE,
+      inputSchema: {
+        rows: z
+          .array(
+            z.object({
+              row: z.number().int().min(1).max(100000).describe("The row's real number on the sheet"),
+              cells: z
+                .array(z.string().max(20000))
+                .max(80)
+                .describe("The row's cells from column A, exactly as read"),
+            }),
+          )
+          .max(2000)
+          .optional()
+          .describe("Sheet rows, header row 5 included; leave out for the real run"),
+        dry_run: z
+          .boolean()
+          .default(true)
+          .describe("true plans and changes nothing; false applies the dry run named by sync_id"),
+        sync_id: z
+          .uuid()
+          .optional()
+          .describe("From an earlier call: to send more rows, or to apply the dry run"),
+        more: z
+          .boolean()
+          .default(false)
+          .describe("true when more rows follow in another call; the rows are kept, nothing is planned"),
+        sheet: z.string().min(1).max(100).default("Sheet1").describe("The tab's name, for the ranges"),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    ({ rows, dry_run, sync_id, more, sheet }) =>
+      guarded(() =>
+        send(
+          "/api/applications/sync",
+          "POST",
+          { rows, dryRun: dry_run, syncId: sync_id, more, sheet },
+          200,
+          60_000,
+        ),
+      ),
   );
 }

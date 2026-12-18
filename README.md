@@ -72,16 +72,28 @@ Upload photos from Admin (the profile photo on About you, screenshots on Project
 
 ## Applications
 
-A private tracker for job applications at `/admin/applications` (sign-in only; nothing in it is ever shown on the site). Each application has a company, role, status, the date applied, and optionally a deadline, a link to the posting, a location, notes and the résumé version that was sent.
+A private tracker for job applications at `/admin/applications` (sign-in only; nothing in it is ever shown on the site). Each application has a company, role and status, and optionally the date applied, a deadline, a link to the posting, a location, a work mode (in person, hybrid or remote), a term, the pay package, a point of contact, where it was applied through, notes and the résumé version that was sent.
 
-- Statuses: applied, online assessment, screen, interview, offer, accepted, rejected, withdrawn, ghosted. Every change of status is kept as a line of history with the day it happened, which can be in the past (not before the change before it).
-- The page has three charts, one shown at a time: the flow from applied through each stage to where things stand now, applications per week, and the count at each status with response, interview and offer rates. "Show the numbers" under each chart gives the same data as a table.
-- API (token only, like the rest of `/api`): `GET` and `POST /api/applications`, `GET`, `PATCH` and `DELETE /api/applications/<id>`, and `GET /api/applications/chart?chart=flow|weekly|status&theme=light|dark&format=png|json`. `PATCH` takes only the fields to change; `null` clears an optional one.
-- Stored in `content.db` (tables `applications` and `application_transitions`), so it is backed up with the data volume. The tables are added the first time the new version starts.
+- Statuses: saved, applied, online assessment, screen, interview, offer, accepted, rejected, withdrawn, ghosted. Saved is a job noted down but not applied for yet: it has no applied date, and the charts and rates leave it out. Every change of status is kept as a line of history with the day it happened, which can be in the past (not before the change before it) or not recorded at all.
+- The page has three charts, one shown at a time: the flow from applied through each stage to where things stand now, applications per week, and the count at each status with response, interview and offer rates. "Show the numbers" under each chart gives the same data as a table. Picking a term narrows the list and the charts to that term.
+- API (token only, like the rest of `/api`): `GET` and `POST /api/applications`, `GET`, `PATCH` and `DELETE /api/applications/<id>`, `GET /api/applications/chart?chart=flow|weekly|status&theme=light|dark&format=png|json`, and `POST /api/applications/sync`. `PATCH` takes only the fields to change; `null` clears an optional one. The list and the chart take `?term=` (empty for applications with no term).
+- Stored in `content.db` (tables `applications`, `application_transitions` and `application_sync_runs`), so it is backed up with the data volume. The tables are added or changed the first time the new version starts.
 - Deleting an application is for good: its history goes too, and there is no restore.
 - "Today" is the server's date (`TZ` in `docker/docker-compose.yml`).
 - The chart PNGs need a font on the server. The Docker image installs DejaVu Sans, and the build fails if text can't be drawn.
-- `npm run applications:check` checks the date maths and the chart layouts.
+- `npm run applications:check` checks the date maths, the chart layouts and the Google Sheet sync.
+
+### Syncing with the Google Sheet
+
+The tracker stays in step with a Google Sheet, both ways. The site never talks to Google itself: in a Claude chat that has both this site's connector and the Google Sheets connector, ask Claude to sync your applications. Claude reads the sheet, passes its rows to the `sync_applications` tool, shows you what would change (a dry run that changes nothing), and after you agree applies it and writes the cells the site hands back.
+
+- The sheet is the master copy. For each field, the side that changed since the last sync wins; if both changed, the sheet wins and the clash is listed.
+- The column headers are on row 5 and are found by their text, so columns can be moved. The sync adds two columns of its own after the last one, `Status` and `Site ID`. Don't edit `Site ID`: it is how a row stays tied to its application when the company or title changes.
+- The status comes from the `Status` column together with `Applied?`, the two rounds' `Selected?` columns and `Offer?`. The sync only reads the round and offer columns, never writes them. The first round counts as an interview.
+- Dates on the sheet must look like `May 18, 2026`. A cell the sync can't read is left alone on both sides and listed as a warning.
+- Rows without a company or a job title are skipped and listed.
+- A sync never deletes anything. An application deleted here whose row is still on the sheet is reported, not added back; a row removed from the sheet is reported, and its application stays.
+- The messages a sync returns name rows and columns only, never what a cell says.
 
 ## Using the site from the Claude app
 
@@ -95,7 +107,7 @@ Needs `OWNER_PASSWORD_HASH` and `RESUME_API_TOKEN` set on the server (the tools 
 
 Edits show in History as "Claude (connected app)". Résumé versions don't record who made them.
 
-The application tracker is there too: ask Claude to log an application, mark one as rejected, or show a chart (`get_application_chart` returns the picture and its numbers).
+The application tracker is there too: ask Claude to log an application, mark one as rejected, show a chart (`get_application_chart` returns the picture and its numbers), or sync with the Google Sheet (see Applications above).
 
 To disconnect, open Admin > Connected apps. Changing the password, `npm run owner:sign-out-all` or unsetting `OWNER_PASSWORD_HASH` disconnects everything.
 

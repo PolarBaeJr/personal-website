@@ -48,12 +48,13 @@ export RESUME_API_URL=http://localhost:3100
 | `delete_post(slug)` | Takes a post down; history is kept |
 | `list_post_versions(slug)` | History for one post |
 | `restore_post(slug, version, note?)` | Copies an earlier version into a new current one (also undoes a delete) |
-| `list_applications(status?)` | Job applications, newest first, with counts by status and the response, interview and offer rates |
+| `list_applications(status?, term?)` | Job applications, newest first, with the terms in use, counts by status and the response, interview and offer rates |
 | `get_application(id)` | One application with its status history |
-| `create_application(company, role, status?, date_applied?, deadline?, url?, location?, notes?, resume_type?, resume_version?, status_note?)` | Logs an application; status defaults to applied and the date to today |
+| `create_application(company, role, status?, date_applied?, deadline?, url?, location?, notes?, contact?, work_mode?, pay_package?, applied_via?, term?, resume_type?, resume_version?, status_note?)` | Logs an application; status defaults to applied and the date to today. `saved` is a job not applied for yet |
 | `update_application(id, ...)` | Changes only the fields sent; a new `status` adds a history entry dated `status_date`; `null` clears an optional field |
 | `delete_application(id)` | Deletes an application and its history for good |
-| `get_application_chart(chart?, theme?)` | A chart (`flow`, `weekly` or `status`) as a PNG with its numbers, and a temp-file path |
+| `get_application_chart(chart?, theme?, term?)` | A chart (`flow`, `weekly` or `status`) as a PNG with its numbers, and a temp-file path |
+| `sync_applications(rows?, dry_run?, sync_id?, more?, sheet?)` | Syncs the tracker with the owner's Google Sheet, both ways. Takes the sheet's rows as read with the Google Sheets connector; a dry run plans, a second call with its `sync_id` and `dry_run: false` applies and returns the cells to write back. Never deletes |
 
 The tex must use `\resumephone` and `\resumeaddress`, never the literal values.
 The API rejects tex, content and posts that contain them.
