@@ -10,6 +10,8 @@ const TONE_VARS: Record<Tone, string> = {
   surface: "var(--surface)",
   accent: "var(--cobalt)",
   accent2: "var(--teal)",
+  warn: "var(--amber)",
+  bad: "var(--danger-ink)",
 };
 
 function Item({ item }: { item: SceneItem }) {

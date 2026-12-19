@@ -39,7 +39,7 @@ export const STATUS_LABELS: Record<ApplicationStatus, string> = {
 
 // Which of the two accents (or the neutral) a status is drawn in, on the
 // charts and the status pills alike.
-export const STATUS_TONES: Record<ApplicationStatus, "accent" | "accent2" | "muted"> = {
+export const STATUS_TONES: Record<ApplicationStatus, "accent" | "accent2" | "muted" | "bad"> = {
   saved: "muted",
   applied: "accent",
   assessment: "accent",
@@ -47,7 +47,7 @@ export const STATUS_TONES: Record<ApplicationStatus, "accent" | "accent2" | "mut
   interview: "accent",
   offer: "accent2",
   accepted: "accent2",
-  rejected: "muted",
+  rejected: "bad",
   withdrawn: "muted",
   ghosted: "muted",
 };

@@ -37,6 +37,7 @@ const PILL_CLASSES = {
   accent: "pill pill--cobalt",
   accent2: "pill pill--teal",
   muted: "pill pill--slate",
+  bad: "pill pill--rose",
 };
 
 // A link to the list with these two filters. An empty term means the

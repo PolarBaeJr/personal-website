@@ -13,6 +13,7 @@
     --line: #e3e6ec;
     --cobalt: #2d4bd2;
     --teal: #0f8f7e;
+    --amber: #b87d00;
     --on-cobalt: #fff;
     --danger-ink: #c4314b;
 
@@ -62,6 +63,7 @@
       --line: #262d42;
       --cobalt: #7d93ff;
       --teal: #3cc7b1;
+      --amber: #e9b44c;
       --on-cobalt: #0e1220;
       --danger-ink: #ff8a9b;
     }
@@ -75,6 +77,7 @@
     --line: #262d42;
     --cobalt: #7d93ff;
     --teal: #3cc7b1;
+    --amber: #e9b44c;
     --on-cobalt: #0e1220;
     --danger-ink: #ff8a9b;
   }
@@ -546,6 +549,11 @@
   .pill--teal {
     background: color-mix(in srgb, var(--teal) 12%, transparent);
     color: var(--teal);
+  }
+
+  .pill--rose {
+    background: color-mix(in srgb, var(--danger-ink) 12%, transparent);
+    color: var(--danger-ink);
   }
 
   .pill--slate {

@@ -3,9 +3,9 @@
 // into an SVG string (svg-string.ts), so both always draw the same thing.
 // Pure, with relative .ts imports only.
 
-// accent is cobalt and accent2 is teal; the rest are the neutrals. Flat
-// fills only.
-export type Tone = "ink" | "muted" | "line" | "surface" | "accent" | "accent2";
+// accent is cobalt and accent2 is teal; warn (amber) is for still waiting
+// and bad (red) for rejected; the rest are the neutrals. Flat fills only.
+export type Tone = "ink" | "muted" | "line" | "surface" | "accent" | "accent2" | "warn" | "bad";
 
 export type SceneItem =
   | { kind: "rect"; x: number; y: number; w: number; h: number; rx?: number; tone: Tone; opacity?: number }
