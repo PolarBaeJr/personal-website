@@ -104,7 +104,8 @@ Statuses: saved (a job noted down but not applied for yet), applied, assessment 
 History rules: creating an application records its first entry on date_applied. Changing status adds an entry dated status_date (today on the server if left out), which must not be before the latest dated entry. Moving a saved job to another status sets date_applied to that day unless one is given. History is never edited or removed, so to correct a wrong status, set the right one. Sending the status it already has adds nothing.
 resume_type alone links that type's current version; add resume_version for an earlier one.
 The owner's Google Sheet is the master copy of the tracker and sync_applications keeps the two in step: if the same thing changed in both places, the sheet wins. A change made with these tools only reaches the sheet at the next sync.
-Tool inputs use snake_case, but validation errors name fields in camelCase (date_applied is dateApplied, status_date is statusDate, work_mode is workMode, pay_package is payPackage, applied_via is appliedVia, resume_type is resumeType, and so on).`;
+Tool inputs use snake_case, but validation errors name fields in camelCase (date_applied is dateApplied, status_date is statusDate, work_mode is workMode, pay_package is payPackage, applied_via is appliedVia, resume_type is resumeType, and so on).
+batch_applications does several creates and updates in one call.`;
 
 const SYNC_GUIDE = `Sync the job-application tracker with the owner's Google Sheet, both ways. This tool can't open the sheet itself: you read the sheet with the Google Sheets connector, pass its rows here, and write back the cells it returns. It never deletes an application or a row. Follow these steps in order:
 1. Read the whole tab from row 5 down, every column and every row (range "Sheet1!A5:ZZ"). Row 5 holds the column headers; send it as it is.
@@ -683,6 +684,97 @@ export function registerTools(server: McpServer, { call, pdf, localFiles }: Tool
       .describe("Version of that résumé type; omit for its current version"),
   };
 
+  const createApplicationInput = {
+    company: z.string().min(1).max(200),
+    role: z.string().min(1).max(200).describe("Job title"),
+    status: applicationStatus.optional(),
+    date_applied: clearable(ymd.describe("The day it was sent, YYYY-MM-DD; null if not known")),
+    deadline: applicationFields.deadline.optional(),
+    url: applicationFields.url.optional(),
+    location: applicationFields.location.optional(),
+    notes: applicationFields.notes.optional(),
+    contact: applicationFields.contact.optional(),
+    work_mode: applicationFields.work_mode.optional(),
+    pay_package: applicationFields.pay_package.optional(),
+    applied_via: applicationFields.applied_via.optional(),
+    term: applicationFields.term.optional(),
+    resume_type: applicationFields.resume_type.optional(),
+    resume_version: applicationFields.resume_version.optional(),
+    status_note: z.string().max(500).optional().describe("Note on the first history entry"),
+  };
+
+  const updateApplicationFields = {
+    company: z.string().min(1).max(200).optional(),
+    role: z.string().min(1).max(200).optional().describe("Job title"),
+    status: applicationStatus.optional(),
+    status_date: ymd.optional().describe("The day the status changed, YYYY-MM-DD; only with status"),
+    status_note: z
+      .string()
+      .max(500)
+      .optional()
+      .describe("Note on the new history entry; only with status"),
+    date_applied: clearable(ymd.describe("The day it was sent, YYYY-MM-DD; null if not known")),
+    deadline: clearable(applicationFields.deadline),
+    url: clearable(applicationFields.url),
+    location: clearable(applicationFields.location),
+    notes: clearable(applicationFields.notes),
+    contact: clearable(applicationFields.contact),
+    work_mode: clearable(applicationFields.work_mode),
+    pay_package: clearable(applicationFields.pay_package),
+    applied_via: clearable(applicationFields.applied_via),
+    term: clearable(applicationFields.term),
+    resume_type: clearable(applicationFields.resume_type),
+    resume_version: clearable(applicationFields.resume_version),
+  };
+
+  // The request bodies: the same fields under the API's camelCase names. A
+  // field left out stays left out, and null stays null.
+  function createBody({
+    date_applied,
+    resume_type,
+    resume_version,
+    status_note,
+    work_mode,
+    pay_package,
+    applied_via,
+    ...rest
+  }: z.infer<z.ZodObject<typeof createApplicationInput>>) {
+    return {
+      ...rest,
+      dateApplied: date_applied,
+      workMode: work_mode,
+      payPackage: pay_package,
+      appliedVia: applied_via,
+      resumeType: resume_type,
+      resumeVersion: resume_version,
+      statusNote: status_note,
+    };
+  }
+
+  function updateBody({
+    status_date,
+    status_note,
+    date_applied,
+    resume_type,
+    resume_version,
+    work_mode,
+    pay_package,
+    applied_via,
+    ...rest
+  }: z.infer<z.ZodObject<typeof updateApplicationFields>>) {
+    return {
+      ...rest,
+      workMode: work_mode,
+      payPackage: pay_package,
+      appliedVia: applied_via,
+      statusDate: status_date,
+      statusNote: status_note,
+      dateApplied: date_applied,
+      resumeType: resume_type,
+      resumeVersion: resume_version,
+    };
+  }
+
   server.registerTool(
     "list_applications",
     {
@@ -720,82 +812,47 @@ export function registerTools(server: McpServer, { call, pdf, localFiles }: Tool
     "create_application",
     {
       description: `Log a new job application. status defaults to applied and date_applied to today on the server; date_applied: null means the day isn't known, and a saved job takes no date_applied. Run sync_applications afterwards so the sheet gets the change.\n\n${APPLICATION_GUIDE}`,
-      inputSchema: {
-        company: z.string().min(1).max(200),
-        role: z.string().min(1).max(200).describe("Job title"),
-        status: applicationStatus.optional(),
-        date_applied: clearable(ymd.describe("The day it was sent, YYYY-MM-DD; null if not known")),
-        deadline: applicationFields.deadline.optional(),
-        url: applicationFields.url.optional(),
-        location: applicationFields.location.optional(),
-        notes: applicationFields.notes.optional(),
-        contact: applicationFields.contact.optional(),
-        work_mode: applicationFields.work_mode.optional(),
-        pay_package: applicationFields.pay_package.optional(),
-        applied_via: applicationFields.applied_via.optional(),
-        term: applicationFields.term.optional(),
-        resume_type: applicationFields.resume_type.optional(),
-        resume_version: applicationFields.resume_version.optional(),
-        status_note: z.string().max(500).optional().describe("Note on the first history entry"),
-      },
+      inputSchema: createApplicationInput,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
-    ({
-      date_applied,
-      resume_type,
-      resume_version,
-      status_note,
-      work_mode,
-      pay_package,
-      applied_via,
-      ...rest
-    }) =>
-      guarded(() =>
-        send(
-          "/api/applications",
-          "POST",
-          {
-            ...rest,
-            dateApplied: date_applied,
-            workMode: work_mode,
-            payPackage: pay_package,
-            appliedVia: applied_via,
-            resumeType: resume_type,
-            resumeVersion: resume_version,
-            statusNote: status_note,
-          },
-          201,
-        ),
-      ),
+    (input) => guarded(() => send("/api/applications", "POST", createBody(input), 201)),
   );
 
   server.registerTool(
     "update_application",
     {
       description: `Change a job application. Only send what changes; everything else stays as it is. A new status adds a history entry dated status_date (today on the server if omitted) with status_note. null clears an optional field (date_applied, deadline, url, location, notes, contact, work_mode, pay_package, applied_via, term, resume_type, resume_version). Run sync_applications afterwards so the sheet gets the change.\n\n${APPLICATION_GUIDE}`,
+      inputSchema: { id: applicationId, ...updateApplicationFields },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    ({ id, ...rest }) =>
+      guarded(() => send(`/api/applications/${id}`, "PATCH", updateBody(rest), 200)),
+  );
+
+  server.registerTool(
+    "batch_applications",
+    {
+      description: `Create and/or change many job applications in one call. actions is 1 to 50 items, each { action: "create", ...the fields of create_application } or { action: "update", id, ...the fields of update_application }. It is not all-or-nothing: each action is checked and applied on its own, in the order given, and one that fails does not stop or undo the others. The answer is { succeeded, failed, results }, where results has one entry per action, in order: { index, action, ok: true, id, company, role }, or { index, action, ok: false, error, issues } with what was wrong (id too for an update). Read results before reporting back, and send again only the actions that failed. An input of the wrong type anywhere refuses the whole call before anything is applied. An action can't use the id of an application created earlier in the same call. It never deletes; use delete_application for that, one at a time. Run sync_applications afterwards so the sheet gets the changes.\n\n${APPLICATION_GUIDE}`,
       inputSchema: {
-        id: applicationId,
-        company: z.string().min(1).max(200).optional(),
-        role: z.string().min(1).max(200).optional().describe("Job title"),
-        status: applicationStatus.optional(),
-        status_date: ymd.optional().describe("The day the status changed, YYYY-MM-DD; only with status"),
-        status_note: z
-          .string()
-          .max(500)
-          .optional()
-          .describe("Note on the new history entry; only with status"),
-        date_applied: clearable(ymd.describe("The day it was sent, YYYY-MM-DD; null if not known")),
-        deadline: clearable(applicationFields.deadline),
-        url: clearable(applicationFields.url),
-        location: clearable(applicationFields.location),
-        notes: clearable(applicationFields.notes),
-        contact: clearable(applicationFields.contact),
-        work_mode: clearable(applicationFields.work_mode),
-        pay_package: clearable(applicationFields.pay_package),
-        applied_via: clearable(applicationFields.applied_via),
-        term: clearable(applicationFields.term),
-        resume_type: clearable(applicationFields.resume_type),
-        resume_version: clearable(applicationFields.resume_version),
+        actions: z
+          .array(
+            z.discriminatedUnion("action", [
+              z.object({ action: z.literal("create"), ...createApplicationInput }),
+              z.object({
+                action: z.literal("update"),
+                id: applicationId,
+                ...updateApplicationFields,
+              }),
+            ]),
+          )
+          .min(1)
+          .max(50)
+          .describe("The creates and updates to apply, in order"),
       },
       annotations: {
         readOnlyHint: false,
@@ -804,34 +861,23 @@ export function registerTools(server: McpServer, { call, pdf, localFiles }: Tool
         openWorldHint: false,
       },
     },
-    ({
-      id,
-      status_date,
-      status_note,
-      date_applied,
-      resume_type,
-      resume_version,
-      work_mode,
-      pay_package,
-      applied_via,
-      ...rest
-    }) =>
+    ({ actions }) =>
       guarded(() =>
         send(
-          `/api/applications/${id}`,
-          "PATCH",
+          "/api/applications/batch",
+          "POST",
           {
-            ...rest,
-            workMode: work_mode,
-            payPackage: pay_package,
-            appliedVia: applied_via,
-            statusDate: status_date,
-            statusNote: status_note,
-            dateApplied: date_applied,
-            resumeType: resume_type,
-            resumeVersion: resume_version,
+            actions: actions.map((item) => {
+              if (item.action === "create") {
+                const { action, ...rest } = item;
+                return { action, data: createBody(rest) };
+              }
+              const { action, id, ...rest } = item;
+              return { action, id, data: updateBody(rest) };
+            }),
           },
           200,
+          60_000,
         ),
       ),
   );

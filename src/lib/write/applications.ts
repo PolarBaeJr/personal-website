@@ -1,4 +1,5 @@
 import "server-only";
+import { z } from "zod";
 import { loadApplication } from "@/lib/applications/data";
 import {
   validateCreate,
@@ -226,6 +227,96 @@ export function updateApplication(
     return fail(404, "application_not_found");
   }
   return saved(id);
+}
+
+const MAX_BATCH_ACTIONS = 50;
+
+// Only the envelope is checked here; data goes to createApplication or
+// updateApplication as it is.
+const batchSchema = z
+  .object({
+    actions: z
+      .array(
+        z.discriminatedUnion("action", [
+          z.object({ action: z.literal("create"), data: z.unknown() }).strict(),
+          z
+            .object({
+              action: z.literal("update"),
+              id: z.number().int().positive(),
+              data: z.unknown(),
+            })
+            .strict(),
+        ]),
+      )
+      .min(1)
+      .max(MAX_BATCH_ACTIONS),
+  })
+  .strict();
+
+export type BatchActionResult =
+  | {
+      index: number;
+      action: "create" | "update";
+      ok: true;
+      id: number;
+      company: string;
+      role: string;
+    }
+  | {
+      index: number;
+      action: "create" | "update";
+      ok: false;
+      // The application an update was for.
+      id?: number;
+      error: string;
+      issues?: Issue[];
+    };
+
+export type BatchResult = { succeeded: number; failed: number; results: BatchActionResult[] };
+
+// Several creates and updates in one call. Not all-or-nothing: each action
+// is checked and applied on its own, in order, and one that fails doesn't
+// stop or undo the others. Never deletes.
+export function batchApplications(data: unknown, actor: string): WriteResult<BatchResult> {
+  const parsed = batchSchema.safeParse(data);
+  if (!parsed.success) {
+    return invalid(
+      parsed.error.issues.map(
+        (issue): Issue => ({ path: issue.path.join("."), message: issue.message }),
+      ),
+    );
+  }
+  const results: BatchActionResult[] = [];
+  parsed.data.actions.forEach((item, index) => {
+    const target = item.action === "update" ? { id: item.id } : {};
+    try {
+      const result =
+        item.action === "create"
+          ? createApplication(item.data, actor)
+          : updateApplication(item.id, item.data, actor);
+      if (result.ok) {
+        const { id, company, role } = result.version;
+        results.push({ index, action: item.action, ok: true, id, company, role });
+      } else {
+        results.push({
+          index,
+          action: item.action,
+          ok: false,
+          ...target,
+          error: result.error,
+          issues: result.issues,
+        });
+      }
+    } catch (e) {
+      console.error(`batchApplications: action ${index}: ${(e as Error).message}`);
+      results.push({ index, action: item.action, ok: false, ...target, error: "internal" });
+    }
+  });
+  const succeeded = results.filter((result) => result.ok).length;
+  return {
+    ok: true,
+    version: { succeeded, failed: results.length - succeeded, results },
+  };
 }
 
 // For good: the history goes too, and there is no restore.
